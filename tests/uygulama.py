@@ -4,6 +4,13 @@ import json,urllib.request,subprocess,os,time,shutil,base64,sys
 H=os.path.dirname(os.path.abspath(__file__)); APP=os.path.join(H,'../desktop/src-tauri/target/debug/okuyucu'); DATA='/tmp/oku-veri'; OUT='/tmp/s'
 shutil.rmtree(DATA,ignore_errors=True); os.makedirs(OUT,exist_ok=True)
 env=dict(os.environ,XDG_DATA_HOME=DATA,TAURI_AUTOMATION='true',TAURI_WEBVIEW_AUTOMATION='true',WEBKIT_DISABLE_COMPOSITING_MODE='1',NO_AT_BRIDGE='1')
+# sahte sürüm sunucusu
+import hashlib,threading,http.server
+EXE=b'x'*500000; SURUM={'surum':'0.0.1','ozet':hashlib.sha256(EXE).hexdigest(),'boyut':len(EXE)}
+class Q(http.server.BaseHTTPRequestHandler):
+    def do_GET(s): b=json.dumps(SURUM).encode() if s.path.endswith('surum.json') else EXE; s.send_response(200); s.send_header('Content-Length',str(len(b))); s.end_headers(); s.wfile.write(b)
+    def log_message(s,*a): pass
+srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),Q); threading.Thread(target=srv.serve_forever,daemon=True).start(); env['OKUYUCU_SURUM_ADRESI']=f'http://127.0.0.1:{srv.server_port}'
 drv=subprocess.Popen(['WebKitWebDriver','--port=4455'],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
 def call(m,p,b=None):
     r=urllib.request.Request('http://127.0.0.1:4455'+p,method=m,data=json.dumps(b or {}).encode() if m=='POST' else None,headers={'Content-Type':'application/json'})
@@ -44,7 +51,8 @@ try:
     ok('klasörden çıkılamaz',str(aj("return await OKU.D.invoke('db_get',{store:'meta',key:'../../x'})")).startswith('HATA'))
     w=js("const i=document.querySelector('#now .bar i');return [i.getBoundingClientRect().width/i.parentElement.getBoundingClientRect().width,OKU.R.b]"); ok('ilerleme çubuğu doğru (CSP satır içi stili engellemiyor)',abs(w[0]-.3)<.02,w[0])
     aj("OKU.add([new File([''],'bos.txt')]);await new Promise(r=>setTimeout(r,500))"); ok('boş dosya kibarca reddedildi','bulunamadı' in js("return document.getElementById('toast').textContent") or 'metin' in js("return document.getElementById('toast').textContent"),js("return document.getElementById('toast').textContent"))
-    u=aj("const f=window.fetch,go=async n=>{window.fetch=async(u,o)=>!String(u?.url||u).includes('api.github.com')?f(u,o):({ok:true,json:async()=>({name:'Okuyucu, Windows ('+n+')',assets:[{name:'Okuyucu-Setup.exe',browser_download_url:'https://x'}]})});document.getElementById('toast').hidden=true;window.dispatchEvent(new Event('oku-surum'));await new Promise(r=>setTimeout(r,500));return !document.getElementById('toast').hidden};const a=await go('0.0.9'),b=await go('9.0.1');window.fetch=f;document.getElementById('toast').hidden=true;return [a,b]"); ok('yalnız daha yeni sürümde haber veriyor',u==[False,True],u)
+    ok('güncelken önermiyor',js("return document.getElementById('bUp').hidden")); SURUM['surum']='9.0.1'; js("document.getElementById('bCheck').click()"); time.sleep(2); u=js("return [document.getElementById('bUp').hidden,document.getElementById('bUp').textContent,document.getElementById('uState').textContent]"); ok('yeni sürüm indi, düğme çıktı',u[0] is False and '9.0.1' in u[1] and 'hazır' in u[2],u); shot('guncel')
+    r=aj("try{await OKU.D.invoke('update_apply');return 'kuruldu'}catch(e){return String(e)}"); ok('kurulum adımına geliyor','Windows' in r,r)
     # telefon düzeni, WebKit'te (iPhone Safari'nin motoru)
     call('POST',S+'/window/rect',{'width':430,'height':860}); time.sleep(.8); shot('5'); ok('dar pencerede telefon düzeni',not js("return document.body.classList.contains('desk')"),js("return innerWidth"))
     js("OKU.openBook([...OKU.D.S.books.keys()][0])"); time.sleep(1); shot('6')

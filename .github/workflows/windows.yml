@@ -38,7 +38,11 @@ jobs:
       - name: Kurulumu derle
         run: npx tauri build
       - shell: bash
-        run: cp "$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)" "$GITHUB_WORKSPACE/Okuyucu-Setup.exe"
+        run: |
+          cd "$GITHUB_WORKSPACE" && cp "$(ls desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)" Okuyucu-Setup.exe
+          node -e "const fs=require('fs'),b=fs.readFileSync('Okuyucu-Setup.exe');fs.writeFileSync('surum.json',JSON.stringify({surum:'0.2.${{ github.run_number }}',ozet:require('crypto').createHash('sha256').update(b).digest('hex'),boyut:b.length}))"
+          cat surum.json
+          curl -sfL -o eski.exe https://github.com/${{ github.repository }}/releases/download/windows/Okuyucu-Setup.exe || cp Okuyucu-Setup.exe eski.exe
       - name: Yayınla
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -46,5 +50,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete windows -y --cleanup-tag || true
-          gh release create windows Okuyucu-Setup.exe --title "Okuyucu, Windows (0.2.${{ github.run_number }})" --target "${{ github.sha }}" --latest \
+          gh release create windows Okuyucu-Setup.exe surum.json --title "Okuyucu, Windows (0.2.${{ github.run_number }})" --target "${{ github.sha }}" --latest \
             --notes "Okuyucu-Setup.exe dosyasını indir ve çalıştır. Windows 'bilinmeyen yayıncı' derse: Ek bilgi → Yine de çalıştır."
+      - name: Kurulu uygulama kendini güncelliyor mu
+        working-directory: ${{ github.workspace }}
+        run: node tests/guncelleme-windows.mjs 0.2.${{ github.run_number }}

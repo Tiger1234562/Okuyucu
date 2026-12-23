@@ -627,7 +627,7 @@ function onStore(what, id) {
 }
 autoTheme(); plan(); look(false);
 await D.start(onStore); shelf();
-const again = ss.get('ok.open'); if (again && S.books.has(again)) openBook(again);
+const again = ss.get('ok.open') || (APP && ls.get('ok.again')); if (APP) ls.set('ok.again', null); if (again && S.books.has(again)) openBook(again);
 
 /* ---------- Ayarlar: eşitleme, yedek ---------- */
 function gistText(short) {
@@ -664,15 +664,31 @@ if (APP) {
   addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea') && !picked()) e.preventDefault(); });
   const take = async () => { const ps = await D.invoke('opened_files'), fs = []; for (const p of ps) try { fs.push(new File([await D.invoke('read_book', { path: p })], p.split(/[\\/]/).pop())); } catch (er) { toast(String(er)); } if (fs.length) { if (R.b) close(); add(fs); } };
   D.T.event.listen('open-files', take); take();
-  // Yeni sürüm var mı? Açılışta ve 12 saatte bir GitHub'daki son sürüme bakar, yalnız haber verir.
-  const REPO = 'Tiger1234562/Okuyucu', num = v => (String(v).match(/\d+\.\d+\.\d+/)?.[0] || '0').split('.').reduce((a, x) => a * 10000 + +x, 0);
-  const fresh = async () => { try { const mine = await D.T.app.getVersion(), r = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/windows`); if (!r.ok) return; const j = await r.json(), f = j.assets?.find(x => x.name === 'Okuyucu-Setup.exe'); if (f && num(j.name) > num(mine)) toast('Okuyucu’nun yeni sürümü var.', 'İndir', () => D.invoke('open_url', { url: f.browser_download_url })); } catch { } };
-  setTimeout(fresh, 4000); setInterval(fresh, 432e5); window.addEventListener('oku-surum', fresh);
 }
-/* ---------- İnternetsiz çalışma (iPhone) ---------- */
+/* ---------- Güncelleme ----------
+   Windows: yeni sürüm arkada iner, tek düğmeyle kurulur ve uygulama yeniden açılır. iPhone: kendiliğinden yenilenir. */
+let upReady = null, upBusy = false; const upSay = t => $('uState').textContent = t;
+if (APP) {
+  $('sUp').hidden = false; let mine = ''; D.T.app.getVersion().then(v => { mine = v; upSay(`Okuyucu ${v}`); if (ls.get('ok.ver', v) !== v) toast(`Okuyucu güncellendi: ${v}`); ls.set('ok.ver', v); }, () => { });
+  D.T.event.listen('guncelleme', e => upSay(`Yeni sürüm iniyor, %${e.payload}`));
+  const offer = v => { upReady = v; upSay(`${v} indi, kurulmaya hazır. Sende ${mine} var.`); $('bCheck').textContent = 'Güncelle ve yeniden aç'; $('bUp').hidden = false; $('bUp').textContent = `Yeni sürüm ${v} · Güncelle`; };
+  const look4 = async hand => {
+    if (upBusy || upReady && !hand) return; upBusy = true; if (hand) upSay('Bakılıyor…');
+    try { const v = await D.invoke('update_get'); if (v) { const first = upReady !== v; offer(v); if (first && !hand && !R.b) toast(`Yeni sürüm hazır: ${v}`, 'Güncelle', upApply); } else upSay(`Okuyucu ${mine}, güncel.`); }
+    catch { upSay(hand ? 'Güncelleme denetlenemedi. Bağlantını kontrol edip yeniden dene.' : `Okuyucu ${mine}`); } upBusy = false;
+  };
+  async function upApply() { // önce okuma yeri yazılır, açılınca aynı kitaptan devam edilir
+    if (upBusy) return; upBusy = true; const id = R.b?.id; if (id) close(); T.flush(); ls.set('ok.again', id || null); $('dSet').close(); toast('Kuruluyor, Okuyucu birazdan yeniden açılacak.', null, null, 60000); await new Promise(r => setTimeout(r, 700));
+    try { await D.invoke('update_apply'); } catch (er) { upBusy = false; ls.set('ok.again', null); toast(String(er) + ' İndirme sayfasından da kurabilirsin.', 'Aç', () => D.invoke('open_url', { url: 'https://github.com/Tiger1234562/Okuyucu/releases/tag/windows' })); }
+  }
+  $('bUp').onclick = upApply; $('bCheck').onclick = () => upReady ? upApply() : look4(true); setTimeout(look4, 4000); setInterval(look4, 6 * 36e5);
+}
 if (!APP && !ART && 'serviceWorker' in navigator && window === top) {
-  const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r?.update().catch(() => { }); })).catch(() => { });
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('Yeni sürüm hazır.', 'Yenile', () => location.reload()); });
+  let had = !!navigator.serviceWorker.controller, next = false, reg; const swap = () => { ls.set('ok.fresh', 1); location.reload(); }; // yeni dosyalar indi; kitap açıkken bölmez, kapanınca geçer
+  $('sUp').hidden = false; upSay('Yeni sürüm çıkınca kendiliğinden güncellenir.'); if (ls.get('ok.fresh')) { ls.set('ok.fresh', null); toast('Okuyucu güncellendi.'); }
+  navigator.serviceWorker.register('sw.js').then(r => { reg = r; document.addEventListener('visibilitychange', () => { if (!document.hidden) r?.update().catch(() => { }); }); }).catch(() => { });
+  const free = () => !R.b && !document.querySelector('dialog:modal') && !$('pX').value.trim(); navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return void (had = true); if (next) return; next = true; upSay('Yeni sürüm hazır, kitabı kapatınca açılacak.'); if (free()) swap(); else setInterval(() => { if (free()) swap(); }, 1500); });
+  $('bCheck').onclick = async () => { upSay('Bakılıyor…'); try { const r = await reg.update(); upSay(next || (r || reg).installing || (r || reg).waiting ? 'Yeni sürüm iniyor, bu pencereyi kapatınca açılacak.' : 'Güncel.'); } catch { upSay('Güncelleme denetlenemedi. Bağlantını kontrol et.'); } };
 }
 
 /* Masaüstü uygulaması (Claude masaüstünden kurulur) */

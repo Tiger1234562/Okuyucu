@@ -3,8 +3,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod library;
+mod update;
 
 use library::{is_book, Library};
+use update::Updater;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -159,6 +161,25 @@ fn token_set(token: String) -> Result<(), String> {
     }
 }
 
+// ------------------------------------------------ güncelleme
+
+/// Yeni sürüm varsa indirip hazır eder, numarasını döner. Güncelse boş döner.
+#[tauri::command(async)]
+fn update_get(app: AppHandle, up: State<'_, Updater>) -> Result<Option<String>, String> {
+    let Some(r) = up.check(&app.package_info().version.to_string())? else { return Ok(None) };
+    up.download(&r, |p| {
+        let _ = app.emit("guncelleme", p);
+    })?;
+    Ok(Some(r.surum))
+}
+/// İnmiş sürümü kurar. Uygulama kapanır, kurulum bitince yeniden açılır.
+#[tauri::command(async)]
+fn update_apply(app: AppHandle, up: State<'_, Updater>) -> Result<(), String> {
+    update::launch(&up.installer()?)?;
+    app.exit(0);
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -175,12 +196,13 @@ fn main() {
         .setup(|app| {
             let root = app.path().app_local_data_dir()?.join("kitaplik");
             app.manage(Library::open(root)?);
+            app.manage(Updater::new(app.path().app_local_data_dir()?.join("guncelleme")));
             let args: Vec<String> = std::env::args().collect();
             take_args(app.handle(), &args, &std::env::current_dir().unwrap_or_default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            db_put, db_get, db_all, db_del, open_library, opened_files, read_book, titlebar, fullscreen, set_title, open_url, save_file, token_get, token_set
+            db_put, db_get, db_all, db_del, open_library, opened_files, read_book, titlebar, fullscreen, set_title, open_url, save_file, token_get, token_set, update_get, update_apply
         ])
         .run(tauri::generate_context!())
         .expect("Okuyucu başlatılamadı");

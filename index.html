@@ -44,7 +44,7 @@ input::placeholder,textarea::placeholder{color:var(--soft);opacity:.8}
 #lib{height:100%;display:flex;flex-direction:column}
 #side{display:contents}
 #side h1,#bar h1{font:700 24px/1.1 Literata,Georgia,serif;margin:0 auto 0 0}
-#side h1,#bSet2{display:none}
+#side h1,#bSet2,#bUp{display:none}
 #bar{display:flex;align-items:center;gap:2px;padding:calc(8px + var(--st)) calc(10px + var(--sr)) 8px calc(16px + var(--sl));order:0;flex:none}
 #bar h2,#bar #q,#bar #sort,#bView{display:none}
 #nav{order:1;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:4px 16px 12px;flex:none}
@@ -65,6 +65,7 @@ input::placeholder,textarea::placeholder{color:var(--soft);opacity:.8}
 .desk #nav span{overflow:hidden;text-overflow:ellipsis}
 .desk #nav b{display:block;font-size:13px;font-weight:600;color:var(--soft);padding:16px 10px 4px}
 .desk #bar.bos :is(#q,#sort,#bView){display:none}
+.desk #bUp:not([hidden]){order:2;margin-top:auto;display:block;min-height:40px;padding:8px 10px;margin-bottom:6px;border-radius:8px;background:var(--acc);color:var(--bg);font-weight:600;text-align:left}.desk #bUp:hover{filter:brightness(1.12)}.desk #bUp:not([hidden])+#bSet2{margin-top:0!important}
 .desk #bSet2{order:2;margin-top:auto;display:flex;align-items:center;gap:8px;min-height:38px;padding:0 10px;border-radius:8px}.desk #bSet2 svg{width:20px;height:20px}
 .desk #main{display:flex;flex-direction:column;height:100%}
 .desk #bar{padding:12px 28px;gap:8px;border-bottom:1px solid var(--line)}
@@ -131,7 +132,7 @@ input::placeholder,textarea::placeholder{color:var(--soft);opacity:.8}
 #notes .li{border:0;border-left:4px solid var(--m,var(--acc));background:var(--panel);margin:0 0 8px;padding:11px 14px;border-radius:0 8px 8px 0}
 </style>
 <main id="lib">
-  <aside id="side"><h1>Okuyucu</h1><nav id="nav" aria-label="Kitaplık bölümleri"></nav><button id="bSet2"></button></aside>
+  <aside id="side"><h1>Okuyucu</h1><nav id="nav" aria-label="Kitaplık bölümleri"></nav><button id="bUp" hidden></button><button id="bSet2"></button></aside>
   <div id="main">
   <header id="bar">
     <h1>Okuyucu</h1><h2 id="sec"></h2>
@@ -369,6 +370,7 @@ body:not(.desk) #sKeys{display:none}
   <div class="f"><b>Yedek</b><p>Bütün kitapların, yerlerin ve notların tek dosyada. Öbür cihaza kitap taşımak için de kullanabilirsin.</p><div class="row"><button class="btn o" id="bkMake">Yedek al</button><button class="btn" id="bkSave" hidden>Dosyayı kaydet</button><button class="btn o" id="bkLoad">Geri yükle</button><input type="file" id="bkFile" hidden accept=".zip,application/zip"></div></div>
   <div class="f" id="sHome" hidden><b>Ana ekrana ekle</b><p>Safari'de Paylaş düğmesine bas, <b>Ana Ekrana Ekle</b>'yi seç. İnternetsiz açılır, kitapların telefonda kalır.</p></div>
   <div class="f" id="sFolder" hidden><b>Kitaplık klasörü</b><p>Kitapların bu bilgisayarda duruyor.</p><button class="btn o" id="bFolder">Klasörü aç</button></div>
+  <div class="f" id="sUp" hidden><b>Sürüm</b><p id="uState"></p><button class="btn o" id="bCheck">Güncellemeleri denetle</button></div>
   <div class="f" id="sKeys"><b>Kısayollar</b><dl id="keys"></dl></div>
 </div></dialog>
 <dialog id="dBusy" class="mid" aria-labelledby="hBusy"><div class="in" style="padding-top:20px"><h2 id="hBusy">Kitap hazırlanıyor</h2><div class="bar"><i style="width:0"></i></div><p style="margin:0;font-size:14px;color:var(--soft)"></p></div></dialog>
