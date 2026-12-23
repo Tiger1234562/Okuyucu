@@ -33,7 +33,7 @@ const look = `return JSON.stringify([document.getElementById('tT').textContent,d
 const before = JSON.parse(await a.js(look)); ok('kitap açık, okunuyor', before[0] === 'Güncelleme denemesi' && !before[1] && before[2][0] > 0, JSON.stringify(before));
 const pid = running(), stamp = ps(`(Get-Item '${EXE}').LastWriteTimeUtc.Ticks`);
 if (old === WANT) { // aynı sürüm: denetleme "güncel" demeli; kurulum yolunu yine de dene
-  ok('aynı sürümde güncelleme önermiyor', await a.js(`return await __TAURI__.core.invoke('update_get')===null`)); console.log('Bir önceki sürüm güncelleyemediği için yükseltme bir sonraki yayında denenecek.'); a.end(); await kill(); process.exit(0);
+  ok('aynı sürümde güncelleme önermiyor', await a.js(`return await __TAURI__.core.invoke('update_get')===null`)); console.log('::notice title=Güncelleme::Bir önceki sürüm güncelleyemediği için yükseltme bir sonraki yayında denenecek.'); a.end(); await kill(); process.exit(0);
 }
 ok('yeni sürüm arkada indi, düğme çıktı', await until(() => a.js(`return !document.getElementById('bUp').hidden`), 90), await a.js(`return document.getElementById('bUp').textContent`));
 await a.js(`document.getElementById('bUp').click()`); a.end();
@@ -42,4 +42,4 @@ ok('dosya değişti', ps(`(Get-Item '${EXE}').LastWriteTimeUtc.Ticks`) !== stamp
 const again = await until(() => { const p = running(); return p && p !== pid && p; }, 60); ok('kendiliğinden yeniden açıldı', !!again, `pid ${pid} → ${again}`);
 await wait(6000); await kill(); a = await open(); ok('sürüm', await a.js(`return await __TAURI__.app.getVersion()`) === WANT);
 const kept = JSON.parse(await a.js(look)); ok('okuma yeri duruyor', kept[2][0] === before[2][0], JSON.stringify(kept)); ok('kitap duruyor', await a.js(`return document.body.textContent.includes('Güncelleme denemesi')`));
-a.end(); await kill(); console.log('GÜNCELLEME ÇALIŞIYOR'); process.exit(0);
+a.end(); await kill(); console.log(`::notice title=Güncelleme::Kurulu ${old} kendini ${WANT} sürümüne güncelledi, yeniden açıldı (pid ${pid} → ${again}), okuma yeri ${before[2][0]} → ${kept[2][0]}`); process.exit(0);
