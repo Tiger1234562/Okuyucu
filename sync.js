@@ -13,7 +13,7 @@ async function gh(path, opt = {}) {
   if (r.status === 401 || (r.status === 403 && !/rate/i.test(r.headers.get('x-ratelimit-remaining') === '0' ? 'rate' : ''))) throw Object.assign(new Error('GitHub anahtarı geçersiz ya da gist izni yok.'), { auth: true });
   if (r.status === 404) throw Object.assign(new Error('Eşitleme dosyası bulunamadı.'), { gone: true });
   if (!r.ok) throw new Error('GitHub şu an yanıt vermiyor.');
-  return r.json();
+  return r.status === 204 ? null : r.json();
 }
 async function find() {
   for (let p = 1; p <= 10; p++) { const l = await gh('/gists?per_page=100&page=' + p), g = l.find(x => x.description === NAME && x.files?.[FILE]); if (g) return g.id; if (l.length < 100) break; }
@@ -69,6 +69,15 @@ export async function post(name, v) { // eşitleme aynı anda yazıyorsa GitHub 
   if (!gist) throw new Error('Eşitleme kapalı.');
   for (let i = 0; ; i++) try { return await gh('/gists/' + gist, { method: 'PATCH', body: JSON.stringify({ files: { [name]: v && { content: JSON.stringify(v) } } }) }); } catch (e) { if (i > 2 || e.auth || !v) throw e; await new Promise(r => setTimeout(r, 700 * (i + 1))); }
 }
+/* Şifreli kitap parçaları için geçici Gist'ler */
+const TEMP = 'Okuyucu geçici parça';
+export async function temp(files) { for (let i = 0; ; i++) try { return (await gh('/gists', { method: 'POST', body: JSON.stringify({ description: TEMP, public: false, files }) })).id; } catch (e) { if (i > 1 || e.auth) throw e; await new Promise(r => setTimeout(r, 1500 * (i + 1))); } }
+export async function part(id) {
+  if (!/^[a-z0-9]+$/i.test(id)) throw new Error('bozuk'); const f = (await gh('/gists/' + id)).files || {}, out = [];
+  for (const n of Object.keys(f).sort()) out.push(f[n].truncated ? await (await fetch(f[n].raw_url, { cache: 'no-store' })).text() : f[n].content); return out;
+}
+export const drop = id => id !== gist && /^[a-z0-9]+$/i.test(id) ? gh('/gists/' + id, { method: 'DELETE' }) : Promise.resolve();
+export async function sweep() { for (const g of await gh('/gists?per_page=100')) if (g.description === TEMP && Date.now() - Date.parse(g.created_at) > 36e5) await drop(g.id).catch(() => { }); }
 /** Bir şey değişti: az sonra gönder. */
 export function kick(ms = 6000) { if (!G.on) return; if (document.hidden) return sync(); if (!timer) timer = setTimeout(() => { timer = 0; sync(); }, ms); }
 

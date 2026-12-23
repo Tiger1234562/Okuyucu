@@ -129,7 +129,7 @@ function shelf() {
   $('bView').innerHTML = ico(list ? 'grid' : 'list'); $('bView').title = list ? 'Kapaklarla göster' : 'Liste olarak göster'; $('bView').setAttribute('aria-label', $('bView').title);
   if (stats) return statPage();
   const far = Y.G.others.filter(o => !hid[o.id] && !S.books.has(o.id)), can = P.able(), oth = $('others'); if (cur) $('shelf').insertBefore(oth, $('sync')); else $('empty').prepend(oth); // telefon boşken de görünsün
-  put('others', far.length ? '<b>Öbür cihazında olup burada olmayanlar</b>' + far.map(o => { const on = down?.id === o.id; return `<div><span>${esc(o.t)}<small>${esc(on ? down.msg : o.p ? `%${Math.floor(o.p * 100)} okundu` : '')}</small></span>${on ? '<button class="btn o" data-stop>Vazgeç</button>' : (can ? `<button class="btn" data-get="${esc(o.id)}"${down ? ' disabled' : ''}>İndir</button>` : '') + `<button class="ib" data-hide="${esc(o.id)}" aria-label="${esc(o.t)} kitabını listeden kaldır">${ico('x')}</button>`}</div>`; }).join('') + `<p>${can ? `Kitap ${D.dev === 'telefon' ? 'bilgisayarından' : 'öbür cihazından'} doğrudan gelir. Orada Okuyucu açık olsun, ikisi de aynı Wi-Fi’de olsun.` : 'Aynı dosyayı buraya da eklersen kaldığın yerden açılır.'}</p>` : '');
+  put('others', far.length ? '<b>Öbür cihazında olup burada olmayanlar</b>' + far.map(o => { const on = down?.id === o.id; return `<div><span>${esc(o.t)}<small>${esc(on ? down.msg : o.p ? `%${Math.floor(o.p * 100)} okundu` : '')}</small></span>${on ? '<button class="btn o" data-stop>Vazgeç</button>' : (can ? `<button class="btn" data-get="${esc(o.id)}"${down ? ' disabled' : ''}>İndir</button>` : '') + `<button class="ib" data-hide="${esc(o.id)}" aria-label="${esc(o.t)} kitabını listeden kaldır">${ico('x')}</button>`}</div>`; }).join('') + `<p>${can ? `Kitap ${D.dev === 'telefon' ? 'bilgisayarından' : 'öbür cihazından'} gelir, orada Okuyucu açık olsun.` : 'Aynı dosyayı buraya da eklersen kaldığın yerden açılır.'}</p>` : '');
   if (!cur) return; if (notes) return allNotes();
   const spent = T.ofBook(cur.id).s, left = cur.n * (1 - (D.posOf(cur)?.p || 0));
   put('now', `<div><button class="cov" data-open="${esc(cur.id)}" aria-label="${esc(cur.title)} kitabını aç">${cover(cur)}</button><div><h2>${esc(cur.title)}</h2><p>${esc(cur.author || KIND[cur.kind] || '')}</p><div class="bar"><i style="width:${pct(cur)}%"></i></div><p>%${pct(cur)}${cur.n && pct(cur) < 100 ? `, kalan yaklaşık ${dur(left, cur.id)}` : ''}</p>${spent >= 60 ? `<p>${fmt(spent)} okudun</p>` : ''}<button class="btn" data-open="${esc(cur.id)}">${pct(cur) === 100 ? 'Aç' : pct(cur) ? 'Devam et' : 'Okumaya başla'}</button></div></div>`);
@@ -648,12 +648,14 @@ $('bSet1').onclick = $('bSet2').onclick = () => { setUI(); $('dSet').showModal()
 $('gForm').onsubmit = async e => { e.preventDefault(); const t = $('gTok').value.trim(); if (!t) return; $('gState').hidden = false; $('gState').textContent = 'Bağlanıyor…'; try { await Y.connect(t); $('gTok').value = ''; setUI(); toast('Eşitleme bağlandı.'); } catch (er) { setUI(); $('gState').hidden = false; $('gState').textContent = er.message; } };
 $('gNow').onclick = () => Y.sync(); $('gBye').onclick = () => Y.disconnect();
 /* Kitabı öbür cihazdan al / öbür cihaza gönder */
-async function fetchBook(id) {
+async function fetchBook(id, how = ls.get('ok.yol', 0)) { // how 1: doğrudan olmuyor, kullanıcı GitHub yolunu onayladı
   if (down) return; const me = down = { id, msg: 'Hazırlanıyor…' }, draw = m => { if (me.on || me.msg === m) return; me.msg = m; if ($('read').hidden) shelf(); }; shelf();
-  try { const b = await P.get(id, draw, me); down = null; const x = await D.receive(b.meta, b.body, b.file); toast(`${x.title} indi.`, 'Aç', () => openBook(id)); Y.kick(500); }
+  try { const b = await (how ? P.relay : P.get)(id, draw, me); down = null; const x = await D.receive(b.meta, b.body, b.file); toast(`${x.title} indi.`, 'Aç', () => openBook(id)); Y.kick(500); }
   catch (e) {
-    const t = { 'vazgeçildi': '', 'yanıt yok': 'Öbür cihaz yanıt vermedi. Orada Okuyucu açık ve güncel olsun, sonra yeniden dene.', 'ulaşamadı': 'Cihazlar birbirine ulaşamadı. İkisi de aynı Wi-Fi’de olsun, VPN varsa kapat, yeniden dene.', 'koptu': 'Bağlantı koptu. İndirme bitene kadar iki cihazda da Okuyucu açık kalsın.', 'bozuk': 'Kitap eksik geldi, yeniden dene.' }[e.message] ?? 'İndirilemedi. ' + e.message;
-    down = null; if (t) toast(t, null, null, 9000);
+    down = null; const m = e.message;
+    if (!how && (m === 'ulaşamadı' || m === 'koptu')) { shelf(); $('dYol').showModal(); $('yolGo').onclick = () => { $('dYol').close(); ls.set('ok.yol', 1); fetchBook(id, 1); }; return; }
+    const t = { 'vazgeçildi': '', 'yanıt yok': 'Öbür cihaz yanıt vermedi. Orada Okuyucu açık ve güncel olsun, sonra yeniden dene.', 'koptu': 'Yarıda kaldı. İnene kadar iki cihazda da Okuyucu açık kalsın, yeniden dene.', 'bozuk': 'Kitap eksik geldi, yeniden dene.', 'büyük': 'Bu kitap bu yol için çok büyük. Dosyayı iCloud ya da OneDrive ile taşı.' }[m] ?? 'İndirilemedi. ' + m;
+    if (t) toast(t, null, null, 9000);
   }
   shelf();
 }

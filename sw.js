@@ -1,6 +1,6 @@
 // Okuyucu: uygulama dosyalarını telefonda saklar, internetsiz açılır. Kitaplar burada değil, IndexedDB'de durur.
 // VERSION'ı build.mjs dosyaların içeriğinden üretir, elle değiştirme.
-const VERSION = 'okuyucu-4db476ae79';
+const VERSION = 'okuyucu-01120585c7';
 const FILES = ["./","index.html","app.js","parse.js","store.js","sync.js","stats.js","text.js","gonder.js","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png","lib/jszip.min.js","lib/pdf.min.js","lib/pdf.worker.min.js","fonts/atkinson-latin-ext-italic.woff2","fonts/atkinson-latin-ext-normal.woff2","fonts/atkinson-latin-italic.woff2","fonts/atkinson-latin-normal.woff2","fonts/fonts.css","fonts/literata-latin-ext-italic.woff2","fonts/literata-latin-ext-normal.woff2","fonts/literata-latin-italic.woff2","fonts/literata-latin-normal.woff2","fonts/merriweather-latin-ext-italic.woff2","fonts/merriweather-latin-ext-normal.woff2","fonts/merriweather-latin-italic.woff2","fonts/merriweather-latin-normal.woff2","fonts/opensans-latin-ext-italic.woff2","fonts/opensans-latin-ext-normal.woff2","fonts/opensans-latin-italic.woff2","fonts/opensans-latin-normal.woff2"];
 
 self.addEventListener('install', e => e.waitUntil(
