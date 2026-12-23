@@ -671,7 +671,7 @@ let upReady = null, upBusy = false; const upSay = t => $('uState').textContent =
 if (APP) {
   $('sUp').hidden = false; let mine = ''; D.T.app.getVersion().then(v => { mine = v; upSay(`Okuyucu ${v}`); if (ls.get('ok.ver', v) !== v) toast(`Okuyucu güncellendi: ${v}`); ls.set('ok.ver', v); }, () => { });
   D.T.event.listen('guncelleme', e => upSay(`Yeni sürüm iniyor, %${e.payload}`));
-  const offer = v => { upReady = v; upSay(`${v} indi, kurulmaya hazır. Sende ${mine} var.`); $('bCheck').textContent = 'Güncelle ve yeniden aç'; $('bUp').hidden = false; $('bUp').textContent = `Yeni sürüm ${v} · Güncelle`; };
+  const offer = v => { upReady = v; upSay(`${v} indi, kurulmaya hazır. Sende ${mine} var.`); $('bCheck').textContent = 'Güncelle ve yeniden aç'; $('bUp').hidden = false; $('bUp').textContent = `${v} sürümüne güncelle`; };
   const look4 = async hand => {
     if (upBusy || upReady && !hand) return; upBusy = true; if (hand) upSay('Bakılıyor…');
     try { const v = await D.invoke('update_get'); if (v) { const first = upReady !== v; offer(v); if (first && !hand && !R.b) toast(`Yeni sürüm hazır: ${v}`, 'Güncelle', upApply); } else upSay(`Okuyucu ${mine}, güncel.`); }

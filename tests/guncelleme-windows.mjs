@@ -12,7 +12,7 @@ const running = () => ps(`(Get-Process okuyucu -ErrorAction SilentlyContinue | S
 const kill = async () => { ps(`Get-Process okuyucu -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0`); await wait(1500); };
 const install = f => execFileSync(path.resolve(f), ['/S'], { stdio: 'inherit' });
 async function open() { // uygulamayı uzaktan sürülebilir başlat
-  spawn(EXE, [], { detached: true, stdio: 'ignore', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` } }).unref();
+  spawn(EXE, [], { detached: true, stdio: 'ignore' }).unref();
   const t = await until(async () => (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(t => t.type === 'page' && /tauri/.test(t.url))); ok('uygulama açıldı', !!t);
   const ws = new WebSocket(t.webSocketDebuggerUrl), want = new Map(); let n = 0; await new Promise((r, x) => { ws.onopen = r; ws.onerror = x; });
   ws.onmessage = e => { const m = JSON.parse(e.data); want.get(m.id)?.(m); };
@@ -20,6 +20,8 @@ async function open() { // uygulamayı uzaktan sürülebilir başlat
   await until(() => js(`return document.readyState==='complete'&&!!document.querySelector('#nav button')`)); return { js, end: () => ws.close() };
 }
 
+// Uzaktan sürme ilkesi (yalnız bu deneme makinesinde): uygulamanın kendi ayarı ortam değişkenini ezdiği için kayıt defterinden
+ps(`foreach ($h in 'HKLM','HKCU') { $k = "$($h):\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments"; New-Item $k -Force | Out-Null; New-ItemProperty $k -Name 'okuyucu.exe' -Value '--remote-debugging-port=${PORT}' -Force | Out-Null }`);
 install('eski.exe'); let old = version(), a = await open();
 if (await a.js(`try{await __TAURI__.core.invoke('update_get');return 1}catch(e){return /not found/i.test(String(e))?0:1}`) !== 1) { // güncelleyicisi olmayan ilk sürümler
   console.log(`${old} sürümünde güncelleyici yok, yeni sürüm kendi üstüne güncellenecek`); a.end(); await kill(); install('Okuyucu-Setup.exe'); old = version(); a = await open();
