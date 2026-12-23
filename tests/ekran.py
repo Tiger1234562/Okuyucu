@@ -14,6 +14,11 @@ def run(b,name,vw,vh,mob):
       OKU.turn(1);await new Promise(r=>setTimeout(r,230));const c2=R.c;OKU.turn(-1);return {n,offs,c2,geri:[R.c,R.pg]}}"""))
     g.evaluate("(()=>{const p=OKU.R.d.pages[8];OKU.jump({c:p[0],o:p[1]})})()"); g.wait_for_timeout(300); sh('2oku'); print(name,'yer',g.evaluate("OKU.here()"))
     tap=(lambda x,y:g.touchscreen.tap(x,y)) if mob else (lambda x,y:g.mouse.click(x,y))
+    def menu(): # ortaya dokun; yavaş makinede önceki pencere kapanmamış olabilir, açılana dek dene
+        for _ in range(8):
+            if g.evaluate("document.getElementById('read').classList.contains('ui')"): g.wait_for_timeout(260); return
+            g.evaluate("getSelection().removeAllRanges()"); tap(vw/2,vh/2); g.wait_for_timeout(350)
+        raise AssertionError('menü açılmadı')
     v=g.evaluate("(()=>{const b=document.getElementById('box').getBoundingClientRect();return [...document.querySelectorAll('#flow a[data-n]')].map(a=>a.getBoundingClientRect()).map(r=>[r.left+r.width/2,r.top+r.height/2]).filter(p=>p[0]>b.left&&p[0]<b.right)})()")
     if v: tap(*v[0]); g.wait_for_timeout(250); print(name,'not:',g.inner_text('#dNote')[:60]); sh('3not'); g.evaluate("document.getElementById('dNote').close()")
     g.evaluate("""()=>{const t=OKU.R.nodes.find(n=>n[0]>=OKU.R.off&&n[1].length>30)[1];const r=document.createRange();r.setStart(t,0);r.setEnd(t,40);getSelection().removeAllRanges();getSelection().addRange(r)}"""); g.wait_for_timeout(350); g.click('#sel button[data-a=n]'); g.fill('#mNote','Burayı hatırla'); g.click('#markForm .btn:not(.o)'); g.wait_for_timeout(200)
@@ -27,13 +32,13 @@ def run(b,name,vw,vh,mob):
         g.evaluate("OKU.chapter(2)"); a0=st(); k=swipe(300,262,6,90); a1=st(); swipe(340,90); a2=st(); swipe(90,340); a3=st(); swipe(90,340); a4=st()
         print(name,'parmak',a0,round(k),a1,a2,a3,a4); assert a1==a0==[2,0,True] and k>20 and a2==[2,1,True] and a3==[2,0,True] and a4[0]==1 and a4[2],'parmakla çevirme'
         g.evaluate("(()=>{const p=OKU.R.d.pages[8];OKU.jump({c:p[0],o:p[1]})})()"); g.wait_for_timeout(200)
-    if mob: tap(vw/2,vh/2); g.wait_for_timeout(300); sh('4menu'); g.click('#bToc'); g.wait_for_timeout(200)
+    if mob: menu(); sh('4menu'); g.click('#bToc'); g.wait_for_timeout(200)
     for i in (1,2,0):
         g.click(f'#dToc [data-tab="{i}"]'); g.wait_for_timeout(150)
         if i==2: g.fill('#fq','üç kez'); g.wait_for_timeout(450)
         sh(f'5panel{i}')
     g.click('#dToc .li >> nth=3'); g.wait_for_timeout(300); print(name,'bölüm',g.evaluate("OKU.here()"))
-    if mob: tap(vw/2,vh/2); g.wait_for_timeout(250)
+    if mob: menu()
     g.click('#bLook2'); g.wait_for_timeout(200); sh('6gorunum'); g.evaluate("document.querySelectorAll('#themes button')[4].click()"); g.wait_for_timeout(150); g.evaluate("document.getElementById('dLook').close()")
     if not mob:
         g.keyboard.press('F11'); g.wait_for_timeout(500); sh('7tam'); print(name,'odak',g.evaluate("[document.getElementById('read').className,OKU.here()]")); g.keyboard.press('Escape'); g.wait_for_timeout(500); print(name,'esc',g.evaluate("[document.getElementById('read').className,OKU.here()]"))

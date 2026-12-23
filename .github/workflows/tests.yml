@@ -9,14 +9,22 @@ jobs:
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: node build.mjs --check
-      - run: |
-          pip install playwright && playwright install --with-deps chromium
+      - name: Tarayıcıyı kur
+        run: pip install playwright && playwright install --with-deps chromium
+      - name: Ekran, eşitleme ve istatistik testleri
+        run: |
           (python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &) ; sleep 1
-          python3 tests/esitleme.py
-          python3 tests/ekran.py
-          python3 tests/istatistik.py
+          kotu=0
+          for t in esitleme ekran istatistik; do
+            if ! python3 tests/$t.py > $t.log 2>&1; then
+              kotu=1
+              echo "::error title=$t::$(grep -E '✗|ERR|Error|line [0-9]+|resolved|waiting for' $t.log | tail -12 | tr '\n' '|')"
+            fi
+            cat $t.log
+          done
+          exit $kotu
