@@ -9,20 +9,26 @@ let idb;
 const open = () => idb ||= new Promise((ok, no) => {
   const r = indexedDB.open('okuyucu', 2);
   r.onupgradeneeded = () => { for (const s of ['meta', 'body', 'file', 'marks', 'stats']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
-  r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); idb = null; }; ok(r.result); }; r.onerror = () => no(r.error);
+  r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); idb = null; }; r.result.onclose = () => { idb = null; }; ok(r.result); }; r.onerror = () => { idb = null; no(r.error); };
 });
 const mem = { meta: new Map(), body: new Map(), file: new Map(), marks: new Map(), stats: new Map() }; // IndexedDB yoksa
-async function tx(store, mode, fn) {
+async function tx(store, mode, fn, again) {
   const db = await open();
-  return new Promise((ok, no) => { const t = db.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); });
+  try { return await new Promise((ok, no) => { const t = db.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error || q?.error); }); }
+  catch (e) { // iPhone arka plandan dönünce bağlantıyı koparabiliyor: yeniden bağlan, yoksa not ve yer yalnız bellekte kalır
+    if (again || !/InvalidState|Unknown|TransactionInactive/.test(e?.name)) throw e;
+    try { db.close(); } catch { } idb = null; return tx(store, mode, fn, true);
+  }
 }
 export const T = window.__TAURI__;
 export const invoke = T?.core.invoke;
+const turn = {}; // aynı kaydın yazıları sırayla: geç kalan eskisi yenisinin üzerine düşmesin
+const queue = (s, k, fn) => { const id = s + '/' + k, p = (turn[id] || Promise.resolve()).catch(() => { }).then(fn), end = () => { if (turn[id] === p) delete turn[id]; }; turn[id] = p; p.then(end, end); return p; };
 const native = T && {
   get: async (s, k) => { let b = await invoke('db_get', { store: s, key: k }); if (Array.isArray(b)) b = new Uint8Array(b).buffer; return b.byteLength ? s === 'file' ? b : JSON.parse(new TextDecoder().decode(b)) : undefined; },
   all: async s => JSON.parse(new TextDecoder().decode(await invoke('db_all', { store: s }))),
-  put: (s, k, v) => invoke('db_put', s === 'file' ? new Uint8Array(v) : new TextEncoder().encode(JSON.stringify(v)), { headers: { store: s, key: k } }),
-  del: (s, k) => invoke('db_del', { store: s, key: k }),
+  put: (s, k, v) => { const d = s === 'file' ? new Uint8Array(v) : new TextEncoder().encode(JSON.stringify(v)); return queue(s, k, () => invoke('db_put', d, { headers: { store: s, key: k } })); },
+  del: (s, k) => queue(s, k, () => invoke('db_del', { store: s, key: k })),
 };
 export const local = native || {
   get: (s, k) => tx(s, 'readonly', o => o.get(k)).catch(() => mem[s].get(k)),

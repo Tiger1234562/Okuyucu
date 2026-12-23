@@ -20,7 +20,7 @@ jobs:
         run: |
           (python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &) ; sleep 1
           kotu=0
-          for t in esitleme ekran istatistik yeni guncelleme gonder; do
+          for t in esitleme ekran istatistik yeni guncelleme gonder saglamlik; do
             if ! python3 tests/$t.py > $t.log 2>&1; then
               kotu=1
               echo "::error title=$t::$(grep -E '✗|ERR|Error|line [0-9]+|resolved|waiting for' $t.log | tail -12 | tr '\n' '|')"

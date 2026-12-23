@@ -10,7 +10,8 @@ let token = '', gist = '', last = '', busy = false, again = false, timer, change
 
 async function gh(path, opt = {}) {
   const r = await fetch(API + path, { cache: 'no-store', ...opt, headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opt.body && { 'Content-Type': 'application/json' }) } });
-  if (r.status === 401 || (r.status === 403 && !/rate/i.test(r.headers.get('x-ratelimit-remaining') === '0' ? 'rate' : ''))) throw Object.assign(new Error('GitHub anahtarı geçersiz ya da gist izni yok.'), { auth: true });
+  if (r.status === 429 || r.status === 403 && (r.headers.get('x-ratelimit-remaining') === '0' || r.headers.has('retry-after') || /rate limit/i.test(await r.text().catch(() => '')))) throw new Error('GitHub kısa süreliğine yavaşlattı, birazdan yeniden denenecek.');
+  if (r.status === 401 || r.status === 403) throw Object.assign(new Error('GitHub anahtarı geçersiz ya da gist izni yok.'), { auth: true });
   if (r.status === 404) throw Object.assign(new Error('Eşitleme dosyası bulunamadı.'), { gone: true });
   if (!r.ok) throw new Error('GitHub şu an yanıt vermiyor.');
   return r.status === 204 ? null : r.json();

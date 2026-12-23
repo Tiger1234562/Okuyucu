@@ -68,7 +68,7 @@ async function shrink(blob, max, q = .8) {
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas'); c.width = Math.max(1, bmp.width * k | 0); c.height = Math.max(1, bmp.height * k | 0);
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', q);
+  bmp.close(); const out = c.toDataURL('image/jpeg', q); c.width = c.height = 0; return out; // resimli kitapta telefonun belleği dolmasın
 }
 
 /* ---------- EPUB ---------- */
@@ -84,7 +84,7 @@ async function epub(buf, say) {
   const all = (d, n) => [...d.getElementsByTagNameNS('*', n)];
   const cont = xml(await zip.file('META-INF/container.xml')?.async('text') || '');
   const opfPath = cont && all(cont, 'rootfile')[0]?.getAttribute('full-path');
-  const opf = opfPath && xml(await file(opfPath).async('text'));
+  const opf = opfPath && xml(await file(opfPath)?.async('text') || '');
   if (!opf) throw new Error('Bu EPUB bozuk görünüyor, içindekiler dosyası okunamadı.');
   if (zip.file('META-INF/encryption.xml') && /content-key|adept|#aes\d+-cbc/i.test(await zip.file('META-INF/encryption.xml').async('text')) && zip.file('META-INF/rights.xml'))
     throw new Error('Bu EPUB kopya korumalı (DRM), açılamıyor.');
@@ -125,7 +125,7 @@ async function epub(buf, say) {
       if (name === 'a') {
         const href = k.getAttribute('href') || '', t = href && !/^[a-z]+:/i.test(href) && target(spine[i].p, href);
         if (t) {
-          const el = t.frag && docs[t.i].getElementById(decodeURIComponent(t.frag));
+          let frag = t.frag; try { frag = decodeURIComponent(frag); } catch { } const el = frag && docs[t.i].getElementById(frag);
           const ref = /noteref/.test(et(k)) || /^\s*[\[(]?(\d{1,3}|[*†‡]+)[\])]?\s*$/.test(k.textContent);
           if (ref && el) {
             const box = el.closest('aside,li,dd') || (/^(p|div|li|aside|dd|section)$/i.test(el.localName) ? el : el.closest('p,div')) || el;
@@ -157,6 +157,7 @@ async function epub(buf, say) {
     const go = (n, depth) => { for (const p of n.children) if (p.localName === 'navPoint') { const c = [...p.children]; add(c.find(e => e.localName === 'navLabel')?.textContent || '', ncx.p, c.find(e => e.localName === 'content')?.getAttribute('src'), depth); go(p, depth + 1); } };
     const m = d && all(d, 'navMap')[0]; if (m) go(m, 0);
   }
+  if (!book.chapters.length) throw new Error('Kitapta okunacak bölüm bulunamadı.');
   for (const t of book.toc) { // her başlığın hangi bölümde olduğunu bul
     let c = book.chapters.findIndex(x => x.h.includes(`data-id="${esc(t.g)}"`));
     if (c < 0) c = book.chapters.findIndex(x => x.h.includes(`data-id="${t.g.split('-')[0]}-"`));
@@ -192,7 +193,7 @@ async function pageImage(doc, n, w, q) {
   const p = await doc.getPage(n), v0 = p.getViewport({ scale: 1 }), vp = p.getViewport({ scale: w / v0.width });
   const c = document.createElement('canvas'); c.width = vp.width | 0; c.height = vp.height | 0;
   await p.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-  return c.toDataURL('image/jpeg', q);
+  const out = c.toDataURL('image/jpeg', q); c.width = c.height = 0; return out;
 }
 
 async function pdf(buf, say, fname) {

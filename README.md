@@ -26,6 +26,7 @@ python3 -m http.server 8123          # web: http://127.0.0.1:8123
 python3 tests/ekran.py               # telefon + masaüstü ekranları
 python3 tests/esitleme.py            # iki cihaz, internetsiz açılış
 python3 tests/yeni.py                # Kim bu, düzeltme, cetvel, harita
+python3 tests/saglamlik.py           # bir kez görülmüş hatalar
 cd desktop && npm ci && npm run dev  # Windows uygulaması
 ```
 
