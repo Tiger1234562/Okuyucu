@@ -675,7 +675,7 @@ if (APP) {
   const look4 = async hand => {
     if (upBusy || upReady && !hand) return; upBusy = true; if (hand) upSay('Bakılıyor…');
     try { const v = await D.invoke('update_get'); if (v) { const first = upReady !== v; offer(v); if (first && !hand && !R.b) toast(`Yeni sürüm hazır: ${v}`, 'Güncelle', upApply); } else upSay(`Okuyucu ${mine}, güncel.`); }
-    catch { upSay(hand ? 'Güncelleme denetlenemedi. Bağlantını kontrol edip yeniden dene.' : `Okuyucu ${mine}`); } upBusy = false;
+    catch { upSay(hand ? 'Güncelleme denetlenemedi. Bağlantını kontrol edip yeniden dene.' : `Okuyucu ${mine}`); if (!hand) setTimeout(look4, 6e5); } upBusy = false;
   };
   async function upApply() { // önce okuma yeri yazılır, açılınca aynı kitaptan devam edilir
     if (upBusy) return; upBusy = true; const id = R.b?.id; if (id) close(); T.flush(); ls.set('ok.again', id || null); $('dSet').close(); toast('Kuruluyor, Okuyucu birazdan yeniden açılacak.', null, null, 60000); await new Promise(r => setTimeout(r, 700));

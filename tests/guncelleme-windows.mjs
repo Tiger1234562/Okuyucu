@@ -35,7 +35,13 @@ const pid = running(), stamp = ps(`(Get-Item '${EXE}').LastWriteTimeUtc.Ticks`);
 if (old === WANT) { // aynı sürüm: denetleme "güncel" demeli; kurulum yolunu yine de dene
   ok('aynı sürümde güncelleme önermiyor', await a.js(`return await __TAURI__.core.invoke('update_get')===null`)); console.log('::notice title=Güncelleme::Bir önceki sürüm güncelleyemediği için yükseltme bir sonraki yayında denenecek.'); a.end(); await kill(); process.exit(0);
 }
-ok('yeni sürüm arkada indi, düğme çıktı', await until(() => a.js(`return !document.getElementById('bUp').hidden`), 90), await a.js(`return document.getElementById('bUp').textContent`));
+const seen = []; let shown = false; // yayından hemen sonra GitHub kısa süre eski dosyayı verebiliyor: kullanıcı gibi "denetle"ye bas
+for (let i = 0; i < 30 && !shown; i++) {
+  await wait(i ? 8000 : 5000); shown = await a.js(`return !document.getElementById('bUp').hidden`); const st = await a.js(`return document.getElementById('uState').textContent`); if (seen.at(-1)?.[1] !== st) seen.push([i, st]);
+  if (!shown) await a.js(`document.getElementById('bCheck').click()`);
+}
+const raw = shown ? '' : await a.js(`return await __TAURI__.core.invoke('update_get').then(String,e=>'hata: '+e)`);
+ok('yeni sürüm arkada indi, düğme çıktı', shown, JSON.stringify(seen) + ' ' + raw); console.log(`::notice title=Bekleme::${JSON.stringify(seen)}`);
 await a.js(`document.getElementById('bUp').click()`); a.end();
 ok('yeni sürüm kuruldu', await until(() => version() === WANT, 120), `${old} → ${version()}`);
 ok('dosya değişti', ps(`(Get-Item '${EXE}').LastWriteTimeUtc.Ticks`) !== stamp);
