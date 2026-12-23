@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Ana pencere",
   "windows": ["main"],
-  "permissions": ["core:event:default"]
+  "permissions": ["core:event:default", "core:app:allow-version"]
 }

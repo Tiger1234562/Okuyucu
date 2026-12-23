@@ -559,6 +559,10 @@ if (APP) {
   addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea') && !picked()) e.preventDefault(); });
   const take = async () => { const ps = await D.invoke('opened_files'), fs = []; for (const p of ps) try { fs.push(new File([await D.invoke('read_book', { path: p })], p.split(/[\\/]/).pop())); } catch (er) { toast(String(er)); } if (fs.length) { if (R.b) close(); add(fs); } };
   D.T.event.listen('open-files', take); take();
+  // Yeni sürüm var mı? Açılışta ve 12 saatte bir GitHub'daki son sürüme bakar, yalnız haber verir.
+  const REPO = 'Tiger1234562/Okuyucu', num = v => (String(v).match(/\d+\.\d+\.\d+/)?.[0] || '0').split('.').reduce((a, x) => a * 10000 + +x, 0);
+  const fresh = async () => { try { const mine = await D.T.app.getVersion(), r = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/windows`); if (!r.ok) return; const j = await r.json(), f = j.assets?.find(x => x.name === 'Okuyucu-Setup.exe'); if (f && num(j.name) > num(mine)) toast('Okuyucu’nun yeni sürümü var.', 'İndir', () => D.invoke('open_url', { url: f.browser_download_url })); } catch { } };
+  setTimeout(fresh, 4000); setInterval(fresh, 432e5); window.addEventListener('oku-surum', fresh);
 }
 /* ---------- İnternetsiz çalışma (iPhone) ---------- */
 if (!APP && !ART && 'serviceWorker' in navigator && window === top) {
