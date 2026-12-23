@@ -6,6 +6,7 @@ Kendi kitapların için e-kitap okuyucu. EPUB, PDF, TXT, MD ve HTML açar; PDF'i
 |---|---|---|
 | Yapı | HTML, CSS, JavaScript (PWA) | Rust (Tauri 2), arayüz sistemdeki WebView2'de |
 | Kurulum | GitHub Pages adresini Safari'de aç → Paylaş → **Ana Ekrana Ekle** | Releases → `windows` → `Okuyucu-Setup.exe` |
+| Kitabı taşıma | Kitaplığın altında **İndir**: öbür cihazdan doğrudan gelir (ikisi de açık, eşitleme bağlı) | Aynısı |
 | Güncelleme | Kendiliğinden; kitap açıksa kapanmasını bekler | Arkada iner, **Güncelle** düğmesi kurar ve yeniden açar |
 | Kitaplar | Telefonda (IndexedDB), internetsiz çalışır | Diskte: `%LOCALAPPDATA%\com.tiger.okuyucu\kitaplik` |
 
@@ -13,7 +14,7 @@ Kendi kitapların için e-kitap okuyucu. EPUB, PDF, TXT, MD ve HTML açar; PDF'i
 
 ## Dosyalar
 
-- `index.html` arayüz, `app.js` kitaplık ve okuma ekranı, `parse.js` dosya çeviricileri, `text.js` Kim bu ve yerinde düzeltme, `store.js` saklama, `sync.js` Gist eşitlemesi
+- `index.html` arayüz, `app.js` kitaplık ve okuma ekranı, `parse.js` dosya çeviricileri, `text.js` Kim bu ve yerinde düzeltme, `gonder.js` cihazdan cihaza aktarma, `store.js` saklama, `sync.js` Gist eşitlemesi
 - `sw.js` internetsiz çalışma. Web dosyası değişince `node build.mjs` çalıştır, yoksa telefon yeni sürümü görmez.
 - `desktop/src-tauri/src/library.rs` diskteki kitaplık, `main.rs` pencere, dosya açma, başlık çubuğu, `update.rs` kendini güncelleme
 - `main` dalına her push'ta GitHub Actions Windows kurulumunu derler.

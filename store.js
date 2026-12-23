@@ -167,6 +167,13 @@ export async function removeBook(id) {
   await drop(id); changed('kitaplar');
 }
 
+/** Öbür cihazdan gelen kitap. Okuma yeri ve notlar eşitlemeden gelir. */
+export async function receive(m, d, file) {
+  const b = { ...only(m, ['id', 'author', 'cover', 'n', 'pages', 'scan', 'shelf']), title: String(m.title || 'Adsız'), author: String(m.author || ''), kind: ['pdf', 'epub', 'txt', 'html'].includes(m.kind) ? m.kind : 'txt', added: Date.now() };
+  await saveBody(b.id, d); if (file) await local.put('file', b.id, file); S.books.set(b.id, b); await local.put('meta', b.id, b); changed('kitaplar'); wrote(); return b;
+}
+/** Göndermek için kitabın tamamı. */
+export async function whole(id) { const b = S.books.get(id); if (!b || b.demo) return null; const { synced, tried, err, asset, pdfAsset, pos, ...meta } = b; return { meta, body: bare(await body(id)), file: b.kind === 'pdf' ? await pdfFile(id).catch(() => null) : null }; }
 const bare = d => ({ ...d, chapters: d.chapters.map(({ x, y, ...c }) => c) }); // arama önbelleği diske yazılmaz
 export const saveBody = (id, d) => local.put('body', id, bare(d));
 export const keepMark = m => { S.marks.set(m.id, m); return local.put('marks', m.id, m); }; // yalnız bu cihazda, eşitlemeyi uyandırmadan

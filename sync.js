@@ -56,6 +56,19 @@ export async function sync() {
   }
   busy = false; changed(); if (again) { again = false; kick(1500); }
 }
+/* --- cihazların birbirini bulması için aynı Gist'te küçük dosyalar (gonder.js) --- */
+/** Gist'teki öbür dosyalar. Son bakıştan beri değişmediyse null; GitHub bunu kotadan saymaz. */
+export async function box(tag) {
+  if (!gist) return null; let r;
+  try { r = await fetch(API + '/gists/' + gist, { cache: 'no-store', headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(tag.v && { 'If-None-Match': tag.v }) } }); }
+  catch (e) { if (tag.v) { tag.off = true; tag.v = ''; } throw e; } // tarayıcı koşullu isteğe izin vermediyse bir daha deneme
+  if (r.status === 304 || !r.ok) return null; tag.v = !tag.off && r.headers.get('etag') || ''; const out = {}, l = (await r.json()).files || {};
+  for (const n in l) if (n !== FILE) try { out[n] = JSON.parse(l[n].content); } catch { } return out;
+}
+export async function post(name, v) { // eşitleme aynı anda yazıyorsa GitHub geri çevirebilir: birkaç kez dene
+  if (!gist) throw new Error('Eşitleme kapalı.');
+  for (let i = 0; ; i++) try { return await gh('/gists/' + gist, { method: 'PATCH', body: JSON.stringify({ files: { [name]: v && { content: JSON.stringify(v) } } }) }); } catch (e) { if (i > 2 || e.auth || !v) throw e; await new Promise(r => setTimeout(r, 700 * (i + 1))); }
+}
 /** Bir şey değişti: az sonra gönder. */
 export function kick(ms = 6000) { if (!G.on) return; if (document.hidden) return sync(); if (!timer) timer = setTimeout(() => { timer = 0; sync(); }, ms); }
 

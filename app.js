@@ -3,6 +3,7 @@ import * as D from './store.js';
 import * as Y from './sync.js';
 import * as T from './stats.js';
 import * as X from './text.js';
+import * as P from './gonder.js';
 const low = X.low;
 
 const APP = !!D.T, ART = !APP && !!window.claude?.use; // Windows uygulaması / claude.ai içi; ikisi de değilse web uygulaması (iPhone)
@@ -115,6 +116,7 @@ const NAV = [['all', 'Tüm kitaplar', 'all'], ['now', 'Okunuyor', 'now'], ['new'
 let sec = 'all', q = '', by = ls.get('ok.sort', 'at'), list = ls.get('ok.list', false);
 const inSec = (b, s) => s === 'all' || (s === 'now' ? pct(b) > 0 && pct(b) < 100 : s === 'new' ? !pct(b) : s === 'ok' ? pct(b) === 100 : s === 'r:' + b.shelf);
 const when = t => { if (!t) return ''; const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return d <= 0 ? 'Bugün' : d === 1 ? 'Dün' : d < 7 ? d + ' gün önce' : new Date(t).toLocaleDateString('tr', { day: 'numeric', month: 'short', year: d > 300 ? 'numeric' : undefined }); };
+let down = null; // öbür cihazdan inen kitap: {id, msg, on}
 const hid = ls.get('ok.hid', {}), hide = id => { hid[id] = 1; ls.set('ok.hid', hid); }; // burada silinen ya da listeden kaldırılan kitaplar
 function shelf() {
   const all = [...S.books.values()].sort((a, b) => lastAt(b) - lastAt(a)), cur = all[0], shelves = [...new Set(all.map(b => b.shelf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr')), nn = [...S.marks.values()].filter(m => m.k !== 'ed' && S.books.has(m.b)).length;
@@ -126,8 +128,8 @@ function shelf() {
   const notes = sec === 'note' && cur, stats = sec === 'stat'; $('empty').hidden = !!cur || stats; $('notes').hidden = !notes; $('stats').hidden = !stats; $('shelf').hidden = !cur || notes || stats; $('bar').classList.toggle('bos', !cur || notes || stats); $('now').hidden = !cur || sec !== 'all' || !!q;
   $('bView').innerHTML = ico(list ? 'grid' : 'list'); $('bView').title = list ? 'Kapaklarla göster' : 'Liste olarak göster'; $('bView').setAttribute('aria-label', $('bView').title);
   if (stats) return statPage();
-  const far = Y.G.others.filter(o => !hid[o.id]);
-  put('others', far.length ? '<b>Öbür cihazında olup burada olmayanlar</b>' + far.map(o => `<p><button class="ib" data-hide="${esc(o.id)}" aria-label="${esc(o.t)} kitabını listeden kaldır">${ico('x')}</button>${esc(o.t)}${o.p ? `, %${Math.floor(o.p * 100)}` : ''}</p>`).join('') + '<p>Aynı dosyayı buraya da eklersen kaldığın yerden açılır.</p>' : '');
+  const far = Y.G.others.filter(o => !hid[o.id] && !S.books.has(o.id)), can = P.able(), oth = $('others'); if (cur) $('shelf').insertBefore(oth, $('sync')); else $('empty').prepend(oth); // telefon boşken de görünsün
+  put('others', far.length ? '<b>Öbür cihazında olup burada olmayanlar</b>' + far.map(o => { const on = down?.id === o.id; return `<div><span>${esc(o.t)}<small>${esc(on ? down.msg : o.p ? `%${Math.floor(o.p * 100)} okundu` : '')}</small></span>${on ? '<button class="btn o" data-stop>Vazgeç</button>' : (can ? `<button class="btn" data-get="${esc(o.id)}"${down ? ' disabled' : ''}>İndir</button>` : '') + `<button class="ib" data-hide="${esc(o.id)}" aria-label="${esc(o.t)} kitabını listeden kaldır">${ico('x')}</button>`}</div>`; }).join('') + `<p>${can ? `Kitap ${D.dev === 'telefon' ? 'bilgisayarından' : 'öbür cihazından'} doğrudan gelir. Orada Okuyucu açık olsun, ikisi de aynı Wi-Fi’de olsun.` : 'Aynı dosyayı buraya da eklersen kaldığın yerden açılır.'}</p>` : '');
   if (!cur) return; if (notes) return allNotes();
   const spent = T.ofBook(cur.id).s, left = cur.n * (1 - (D.posOf(cur)?.p || 0));
   put('now', `<div><button class="cov" data-open="${esc(cur.id)}" aria-label="${esc(cur.title)} kitabını aç">${cover(cur)}</button><div><h2>${esc(cur.title)}</h2><p>${esc(cur.author || KIND[cur.kind] || '')}</p><div class="bar"><i style="width:${pct(cur)}%"></i></div><p>%${pct(cur)}${cur.n && pct(cur) < 100 ? `, kalan yaklaşık ${dur(left, cur.id)}` : ''}</p>${spent >= 60 ? `<p>${fmt(spent)} okudun</p>` : ''}<button class="btn" data-open="${esc(cur.id)}">${pct(cur) === 100 ? 'Aç' : pct(cur) ? 'Devam et' : 'Okumaya başla'}</button></div></div>`);
@@ -184,7 +186,7 @@ for (const id of ['q', 'q2']) $(id).oninput = e => { q = e.target.value.trim(); 
 for (const id of ['sort', 'sort2']) { $(id).value = by; $(id).onchange = e => { by = e.target.value; ls.set('ok.sort', by); $('sort').value = $('sort2').value = by; shelf(); }; }
 const KIND = { pdf: 'PDF', epub: 'EPUB', txt: 'Metin', html: 'HTML' };
 const dur = (ch, id) => { const m = Math.max(1, Math.round(ch / T.speed(id))); return m < 60 ? m + ' dk' : `${Math.floor(m / 60)} sa ${m % 60} dk`; };
-$('lib').addEventListener('click', e => { const o = e.target.closest('[data-open]'), m = e.target.closest('[data-more]'), h = e.target.closest('[data-hide]'); if (h) { hide(h.dataset.hide); shelf(); } if (o) openBook(o.dataset.open); if (m) details(m.dataset.more); });
+$('lib').addEventListener('click', e => { const o = e.target.closest('[data-open]'), m = e.target.closest('[data-more]'), h = e.target.closest('[data-hide]'); if (h) { hide(h.dataset.hide); shelf(); } const g = e.target.closest('[data-get]'); if (g) fetchBook(g.dataset.get); if (e.target.closest('[data-stop]') && down) { down.on = true; down.msg = 'Durduruluyor…'; shelf(); } if (o) openBook(o.dataset.open); if (m) details(m.dataset.more); });
 
 let edit;
 function details(id) {
@@ -645,6 +647,18 @@ $('keys').innerHTML = [['→ ← Boşluk', 'Sayfa çevir'], ['T', 'Yan panel'], 
 $('bSet1').onclick = $('bSet2').onclick = () => { setUI(); $('dSet').showModal(); };
 $('gForm').onsubmit = async e => { e.preventDefault(); const t = $('gTok').value.trim(); if (!t) return; $('gState').hidden = false; $('gState').textContent = 'Bağlanıyor…'; try { await Y.connect(t); $('gTok').value = ''; setUI(); toast('Eşitleme bağlandı.'); } catch (er) { setUI(); $('gState').hidden = false; $('gState').textContent = er.message; } };
 $('gNow').onclick = () => Y.sync(); $('gBye').onclick = () => Y.disconnect();
+/* Kitabı öbür cihazdan al / öbür cihaza gönder */
+async function fetchBook(id) {
+  if (down) return; const me = down = { id, msg: 'Hazırlanıyor…' }, draw = m => { if (me.on || me.msg === m) return; me.msg = m; if ($('read').hidden) shelf(); }; shelf();
+  try { const b = await P.get(id, draw, me); down = null; const x = await D.receive(b.meta, b.body, b.file); toast(`${x.title} indi.`, 'Aç', () => openBook(id)); Y.kick(500); }
+  catch (e) {
+    const t = { 'vazgeçildi': '', 'yanıt yok': 'Öbür cihaz yanıt vermedi. Orada Okuyucu açık ve güncel olsun, sonra yeniden dene.', 'ulaşamadı': 'Cihazlar birbirine ulaşamadı. İkisi de aynı Wi-Fi’de olsun, VPN varsa kapat, yeniden dene.', 'koptu': 'Bağlantı koptu. İndirme bitene kadar iki cihazda da Okuyucu açık kalsın.', 'bozuk': 'Kitap eksik geldi, yeniden dene.' }[e.message] ?? 'İndirilemedi. ' + e.message;
+    down = null; if (t) toast(t, null, null, 9000);
+  }
+  shelf();
+}
+if (!ART) P.serve(D.whole, (t, k) => toast(k < 0 ? `${t} gönderilemedi.` : k ? `${t} gönderildi.` : `${t} öbür cihazına gönderiliyor…`, null, null, k ? 5000 : 60000),
+  () => APP ? document.hidden ? 15000 : 7000 : document.hidden || R.b && D.dev === 'telefon' ? 0 : 9000); // telefonda okurken pil harcamaz
 if (!ART) { D.onWrite(now => Y.kick(now ? 800 : 6000)); Y.start(setUI); }
 $('bFolder').onclick = () => D.invoke('open_library').catch(er => toast(String(er)));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
