@@ -35,6 +35,10 @@ with sync_playwright() as p:
     pc.locator('[data-open]').first.click(); pc.wait_for_timeout(500); S(pc); pc.wait_for_timeout(500); ok('açık PC penceresi haber veriyor','konumundasın' in pc.inner_text('#toast'),pc.inner_text('#toast').replace('\n',' ')); ok('silinen not PC’de de silindi',pc.evaluate("OKU.D.S.marks.size")==0)
     pc.evaluate("document.getElementById('bBack').click()"); S(pc); pc.wait_for_timeout(300); r=json.loads(G['g1']['files']['okuyucu.json']['content']); q=list(r['pos'].values())[0]; ok('PC eski yerle ezmedi',(q['c'],q['o'])==(h['c'],h['o']),(q,h))
     n=N[0]; S(pc); S(tel); S(pc); ok('değişiklik yoksa yazmıyor',N[0]==n)
+    # okuma süreleri iki cihazdan toplanıyor
+    pc.evaluate("(async()=>{const id=[...OKU.D.S.books.keys()][0];await OKU.T.merge({'2026-12-01_pcpc11':{b:{[id]:[3600,0]},h:{20:3600}}})})()"); tel.evaluate("(async()=>{const id=[...OKU.D.S.books.keys()][0];await OKU.T.merge({'2026-12-01_teltel':{b:{[id]:[1800,0]},h:{23:1800}}})})()")
+    for _ in range(2): S(pc); S(tel)
+    S(pc); pc.wait_for_timeout(300); q=[x.evaluate("Math.round(OKU.T.ofBook([...OKU.D.S.books.keys()][0]).s/60)") for x in (pc,tel)]; ok('PC ve telefonun süreleri toplandı',q[0]==q[1]>=90,q)
     # internetsiz
     tel.wait_for_function("navigator.serviceWorker.controller||navigator.serviceWorker.ready.then(()=>true)"); tel.wait_for_timeout(800); ct.set_offline(True); tel.goto(U+'?x=1'); tel.wait_for_function('window.OKU'); tel.locator('[data-open]').first.click(); tel.wait_for_selector('#read:not([hidden])'); tel.wait_for_timeout(500)
     ok('internetsiz açıldı ve okunuyor',tel.evaluate("OKU.here()")==h and tel.evaluate("document.fonts.check('16px Literata')"),tel.evaluate("OKU.Y.G.state")); tel.evaluate("document.getElementById('bBack').click()")

@@ -1,4 +1,4 @@
-//! Kitaplığın diskteki hali: %LOCALAPPDATA%\com.tiger.okuyucu\kitaplik\{meta,body,file,marks}\{anahtar}
+//! Kitaplığın diskteki hali: %LOCALAPPDATA%\com.tiger.okuyucu\kitaplik\{meta,body,file,marks,stats}\{anahtar}
 //! Her dosya önce geçici adla yazılır, sonra yerine taşınır; elektrik kesilse de yarım dosya kalmaz.
 
 use std::fs;
@@ -6,7 +6,7 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-const STORES: [&str; 4] = ["meta", "body", "file", "marks"];
+const STORES: [&str; 5] = ["meta", "body", "file", "marks", "stats"];
 static N: AtomicU32 = AtomicU32::new(0);
 
 pub struct Library {

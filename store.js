@@ -7,11 +7,11 @@
 
 let idb;
 const open = () => idb ||= new Promise((ok, no) => {
-  const r = indexedDB.open('okuyucu', 1);
-  r.onupgradeneeded = () => { for (const s of ['meta', 'body', 'file', 'marks']) r.result.createObjectStore(s); };
-  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  const r = indexedDB.open('okuyucu', 2);
+  r.onupgradeneeded = () => { for (const s of ['meta', 'body', 'file', 'marks', 'stats']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
+  r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); idb = null; }; ok(r.result); }; r.onerror = () => no(r.error);
 });
-const mem = { meta: new Map(), body: new Map(), file: new Map(), marks: new Map() }; // IndexedDB yoksa
+const mem = { meta: new Map(), body: new Map(), file: new Map(), marks: new Map(), stats: new Map() }; // IndexedDB yoksa
 async function tx(store, mode, fn) {
   const db = await open();
   return new Promise((ok, no) => { const t = db.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); });
@@ -37,17 +37,23 @@ export const secret = {
   set: async v => { if (T) return invoke('token_set', { token: v }); try { v ? localStorage.setItem('ok.tok', v) : localStorage.removeItem('ok.tok'); } catch { } },
 };
 
-export const S = { books: new Map(), marks: new Map(), cloud: null, assets: null, state: 'yerel' };
+export const S = { books: new Map(), marks: new Map(), stats: new Map(), cloud: null, assets: null, state: 'yerel' };
 export const dev = /iPhone|iPad|Android/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)) ? 'telefon' : 'bilgisayar';
 let changed = () => { }, wrote = () => { };
 export const onWrite = f => wrote = f; // eşitleme buradan haber alır
+export const note = { stat: r => { wrote(); if (S.cloud) { const { id, ...d } = r; S.cloud.doc('stats/' + id).set(d).catch(() => { }); } } };
+export const zipLib = () => zipLib.p ||= new Promise((ok, no) => { if (window.JSZip) return ok(window.JSZip); const e = document.createElement('script'); e.src = 'lib/jszip.min.js'; e.onload = () => ok(window.JSZip); e.onerror = () => { zipLib.p = null; no(new Error('Zip okuyucu yüklenemedi.')); }; document.head.append(e); });
 const gone = (() => { try { return JSON.parse(localStorage.getItem('ok.del') || '{}'); } catch { return {}; } })(); // silinen notlar, başka cihazdan geri gelmesin
 const keepGone = () => { const old = Date.now() - 180 * 864e5; for (const k in gone) if (gone[k] < old) delete gone[k]; try { localStorage.setItem('ok.del', JSON.stringify(gone)); } catch { } };
 
 export async function start(onChange) {
   changed = onChange;
-  for (const b of await local.all('meta')) S.books.set(b.id, b);
-  for (const m of await local.all('marks')) S.marks.set(m.id, m);
+  const [meta, marks, stats] = await Promise.all(['meta', 'marks', 'stats'].map(k => local.all(k)));
+  for (const b of meta) { // son yer önce localStorage'a yazılır (anında), künyeye sonra geçer
+    try { const p = JSON.parse(localStorage.getItem('ok.p.' + b.id)); if (p?.at > (b.pos?.at || 0)) b.pos = p; } catch { }
+    S.books.set(b.id, b);
+  }
+  for (const m of marks) S.marks.set(m.id, m); for (const r of stats) if (r?.id && r.b) S.stats.set(r.id, r);
   changed('ilk');
   navigator.storage?.persist?.().catch(() => { });
   cloudStart().catch(e => console.warn('eşitleme', e));
@@ -88,6 +94,8 @@ async function cloudStart() {
     changed('durum');
   }, () => { });
 
+  db.collection('stats').onSnapshot(async s => { const o = {}; for (const d of s.docs) o[d.id] = d.data(); if (await mergeStats(o)) changed('istatistik'); }, () => { });
+
   db.collection('marks').onSnapshot(async s => {
     const here = new Set();
     for (const d of s.docs) { here.add(d.id); if (S.marks.get(d.id)?.synced === false) continue; const m = { ...d.data(), id: d.id, synced: true }; S.marks.set(d.id, m); await local.put('marks', d.id, m); }
@@ -98,6 +106,7 @@ async function cloudStart() {
     changed('notlar');
   }, () => { });
 }
+let mergeStats = async () => 0; export const useStats = f => mergeStats = f;
 const waiting = new Map(); // kitap künyesinden önce gelen yerler
 export const posOf = b => { const r = waiting.get(b.id); return r && (r.at || 0) > (b.pos?.at || 0) ? r : b.pos; };
 
@@ -145,7 +154,7 @@ export async function saveMeta(b) {
   if (S.cloud && b.synced) await S.cloud.doc('books/' + b.id).update({ title: b.title, author: b.author, shelf: b.shelf || '' });
 }
 async function drop(id) {
-  S.books.delete(id); for (const s of ['meta', 'body', 'file']) await local.del(s, id);
+  S.books.delete(id); clearTimeout(later[id]); try { localStorage.removeItem('ok.p.' + id); } catch { } for (const s of ['meta', 'body', 'file']) await local.del(s, id);
   for (const m of [...S.marks.values()]) if (m.b === id) { S.marks.delete(m.id); await local.del('marks', m.id); }
 }
 export async function removeBook(id) {
@@ -160,12 +169,16 @@ export async function removeBook(id) {
 
 /* --- okuma yeri: cihaza hemen, hesaba en çok 5 saniyede bir --- */
 const wait = {}, sending = {};
+const later = {}; // künye (kapakla birlikte) her sayfada değil, duraklayınca yazılır
+const keep = (b, now) => { clearTimeout(later[b.id]); const go = () => { later[b.id] = 0; if (S.books.has(b.id)) local.put('meta', b.id, b).catch(() => { }); }; now ? go() : later[b.id] = setTimeout(go, 2500); };
 export function savePos(b, pos, now) {
-  b.pos = { ...pos, at: Date.now(), dev }; local.put('meta', b.id, b).catch(() => { }); wrote(now);
+  b.pos = { ...pos, ...(b.pos?.done && pos.done === undefined && { done: 1 }), at: Date.now(), dev };
+  try { localStorage.setItem('ok.p.' + b.id, JSON.stringify(b.pos)); } catch { } keep(b, now); wrote(now);
   if (!S.cloud || !b.synced) return;
   if (now) { clearTimeout(wait[b.id]); wait[b.id] = 0; sendPos(b); }
   else wait[b.id] ||= setTimeout(() => { wait[b.id] = 0; sendPos(b); }, 5000);
 }
+export const setDone = (b, on) => { savePos(b, { c: 0, o: 0, p: 0, ...b.pos, done: on ? 1 : 0 }, true); changed('kitaplar'); };
 async function sendPos(b) {
   if (sending[b.id]) { sending[b.id] = 2; return; }
   sending[b.id] = 1;
@@ -186,13 +199,14 @@ export async function delMark(id) {
 }
 
 /* --- Gist eşitlemesi için özet (sync.js) --- */
-const POS = ['c', 'o', 'p', 'at', 'dev', 'pg'], MARK = ['b', 'c', 's', 'e', 't', 'k', 'n', 'at', 'u', 'pg', 'ct', 'sp'];
+const POS = ['c', 'o', 'p', 'at', 'dev', 'pg', 'done'], MARK = ['b', 'c', 's', 'e', 't', 'k', 'n', 'at', 'u', 'pg', 'ct', 'sp'];
 const only = (o, ks) => { const r = {}; for (const k of ks) if (o[k] !== undefined && o[k] !== '') r[k] = o[k]; return r; };
 export function exportState() {
   const books = {}, pos = {}, marks = {};
   for (const b of S.books.values()) if (!b.demo) { books[b.id] = { t: b.title, a: b.author || '' }; if (b.pos?.at) pos[b.id] = only(b.pos, POS); }
   for (const m of S.marks.values()) if (m.b !== 'rehber') marks[m.id] = { ...only(m, MARK), u: m.u || m.at || 1 };
-  return { v: 1, books, pos, marks, del: { ...gone } };
+  const stats = {}; for (const [id, { b, h }] of S.stats) stats[id] = { b, h };
+  return { v: 1, books, pos, marks, del: { ...gone }, stats };
 }
 export async function importState(all) {
   let notes = false; const hex = /^[a-z0-9]{4,40}$/;
@@ -205,23 +219,23 @@ export async function importState(all) {
     const n = { ...only(r, MARK), t: String(r.t || ''), n: String(r.n || ''), id }; S.marks.set(id, n); await local.put('marks', id, n); notes = true;
   }
   for (const id in all.del) { const m = S.marks.get(id); gone[id] = Math.max(gone[id] || 0, all.del[id]); if (m && (m.u || 1) <= all.del[id]) { S.marks.delete(id); await local.del('marks', id); notes = true; } }
-  keepGone(); if (notes) changed('notlar'); changed('kitaplar');
+  keepGone(); if (notes) changed('notlar'); if (await mergeStats(all.stats)) changed('istatistik'); changed('kitaplar');
 }
 
 /* --- yedek: kitaplar, yerler ve notlar tek zip'te --- */
 export async function backup(say) {
-  const z = new window.JSZip(), all = [...S.books.values()].filter(b => !b.demo);
+  const z = new (await zipLib())(), all = [...S.books.values()].filter(b => !b.demo);
   for (let i = 0; i < all.length; i++) {
     const b = all[i], { synced, tried, err, asset, pdfAsset, ...m } = b; say(`${b.title}`, i / all.length);
     z.file(`meta/${b.id}.json`, JSON.stringify(m)); z.file(`body/${b.id}.json`, JSON.stringify(await body(b.id)));
     const f = b.kind === 'pdf' && await pdfFile(b.id).catch(() => null); if (f) z.file(`file/${b.id}.pdf`, f, { compression: 'STORE' });
   }
-  z.file('notlar.json', JSON.stringify([...S.marks.values()].map(({ synced, ...m }) => m))); z.file('okuyucu.txt', 'Okuyucu yedeği, sürüm 1');
+  z.file('notlar.json', JSON.stringify([...S.marks.values()].map(({ synced, ...m }) => m))); z.file('istatistik.json', JSON.stringify(exportState().stats)); z.file('okuyucu.txt', 'Okuyucu yedeği, sürüm 1');
   say('Sıkıştırılıyor', .95);
   return z.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
 }
 export async function restore(buf, say) {
-  const z = await window.JSZip.loadAsync(buf); if (!z.file('okuyucu.txt')) throw new Error('Bu dosya bir Okuyucu yedeği değil.');
+  const z = await (await zipLib()).loadAsync(buf).catch(() => { throw new Error('Bu dosya açılamadı, yedek dosyası olmayabilir.'); }); if (!z.file('okuyucu.txt')) throw new Error('Bu dosya bir Okuyucu yedeği değil.');
   const ms = z.file(/^meta\/[a-z0-9]{4,40}\.json$/); let n = 0;
   for (const f of ms) {
     const id = f.name.slice(5, -5), m = JSON.parse(await f.async('text')), old = S.books.get(id), b = z.file(`body/${id}.json`); say(m.title, n++ / ms.length); if (!b) continue;
@@ -230,5 +244,5 @@ export async function restore(buf, say) {
     const x = { ...m, ...old, id, pos }; S.books.set(id, x); await local.put('meta', id, x);
   }
   const marks = {}; for (const m of JSON.parse(await z.file('notlar.json')?.async('text') || '[]')) marks[m.id] = { ...m, u: m.u || m.at || 1 };
-  await importState({ marks }); changed('kitaplar'); wrote(); return ms.length;
+  await importState({ marks, stats: JSON.parse(await z.file('istatistik.json')?.async('text') || '{}') }); changed('kitaplar'); wrote(); return ms.length;
 }

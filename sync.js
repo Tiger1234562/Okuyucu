@@ -1,6 +1,7 @@
 // Eşitleme (isteğe bağlı): okuma yeri ve notlar, kullanıcının kendi GitHub hesabındaki gizli bir Gist'te birleşir.
 // Kitap dosyaları gönderilmez. Kitabın kimliği dosyanın özetidir; aynı dosya iki cihazda da varsa yeri kendiliğinden tutar.
 import * as D from './store.js';
+import { learn } from './stats.js';
 
 const NAME = 'Okuyucu eşitleme', FILE = 'okuyucu.json', API = 'https://api.github.com';
 const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { } } };
@@ -31,6 +32,8 @@ export function merge(a, b) {
   for (const k in b.marks) if (!(out.marks[k]?.u >= b.marks[k].u)) out.marks[k] = b.marks[k];
   for (const k in b.del) out.del[k] = Math.max(out.del[k] || 0, b.del[k]);
   for (const k in out.del) { if (out.marks[k] && out.marks[k].u > out.del[k]) delete out.del[k]; else delete out.marks[k]; }
+  const sum = r => Object.values(r?.b || {}).reduce((x, v) => x + (v?.[0] || 0), 0); out.stats = { ...a.stats }; // okuma süreleri: satırın uzun olanı
+  for (const k in b.stats) if (sum(b.stats[k]) > sum(out.stats[k])) out.stats[k] = b.stats[k];
   return out;
 }
 const sorted = v => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
@@ -44,8 +47,8 @@ export async function sync() {
     if (!gist) { gist = await find(); ls.set('ok.gist', gist); }
     const far = await read(), all = merge(far, D.exportState());
     await D.importState(all);
-    if (json(all) !== json({ v: 1, books: {}, pos: {}, marks: {}, del: {}, ...far })) await gh('/gists/' + gist, { method: 'PATCH', body: JSON.stringify({ files: { [FILE]: { content: JSON.stringify(all) } } }) });
-    G.state = 'eşit'; G.at = Date.now(); G.err = '';
+    if (json(all) !== json({ v: 1, books: {}, pos: {}, marks: {}, del: {}, stats: {}, ...far })) await gh('/gists/' + gist, { method: 'PATCH', body: JSON.stringify({ files: { [FILE]: { content: JSON.stringify(all) } } }) });
+    G.state = 'eşit'; G.at = Date.now(); G.err = ''; for (const id in all.books) learn(id, all.books[id].t);
     G.others = Object.entries(all.books || {}).filter(([id]) => !D.S.books.has(id)).map(([id, b]) => ({ id, ...b, p: all.pos[id]?.p || 0 }));
   } catch (e) {
     if (e.gone) { gist = ''; ls.set('ok.gist', ''); again = !last; last = 'gone'; }
@@ -54,7 +57,7 @@ export async function sync() {
   busy = false; changed(); if (again) { again = false; kick(1500); }
 }
 /** Bir şey değişti: az sonra gönder. */
-export function kick(ms = 6000) { if (G.on && !timer) timer = setTimeout(() => { timer = 0; sync(); }, ms); }
+export function kick(ms = 6000) { if (!G.on) return; if (document.hidden) return sync(); if (!timer) timer = setTimeout(() => { timer = 0; sync(); }, ms); }
 
 export async function connect(t) {
   token = t.trim(); gist = ''; G.on = true; G.err = '';

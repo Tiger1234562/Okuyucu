@@ -17,6 +17,16 @@ def run(b,name,vw,vh,mob):
     v=g.evaluate("(()=>{const b=document.getElementById('box').getBoundingClientRect();return [...document.querySelectorAll('#flow a[data-n]')].map(a=>a.getBoundingClientRect()).map(r=>[r.left+r.width/2,r.top+r.height/2]).filter(p=>p[0]>b.left&&p[0]<b.right)})()")
     if v: tap(*v[0]); g.wait_for_timeout(250); print(name,'not:',g.inner_text('#dNote')[:60]); sh('3not'); g.evaluate("document.getElementById('dNote').close()")
     g.evaluate("""()=>{const t=OKU.R.nodes.find(n=>n[0]>=OKU.R.off&&n[1].length>30)[1];const r=document.createRange();r.setStart(t,0);r.setEnd(t,40);getSelection().removeAllRanges();getSelection().addRange(r)}"""); g.wait_for_timeout(350); g.click('#sel button[data-a=n]'); g.fill('#mNote','Burayı hatırla'); g.click('#markForm .btn:not(.o)'); g.wait_for_timeout(200)
+    if mob: # parmakla sayfa: kısa çekiş geri döner, uzun çekiş çevirir, bölüm sınırı geçilir
+        cd=cx.new_cdp_session(g)
+        def swipe(x0,x1,n=8,ms=14):
+            cd.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x0,'y':400}]})
+            for i in range(1,n+1): cd.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x0+(x1-x0)*i/n,'y':401}]}); g.wait_for_timeout(ms)
+            orta=g.evaluate("document.getElementById('view').scrollLeft-OKU.R.pg*OKU.R.adv"); cd.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]}); g.wait_for_timeout(420); return orta
+        st=lambda:g.evaluate("[OKU.R.c,OKU.R.pg,Math.abs(document.getElementById('view').scrollLeft-OKU.R.pg*OKU.R.adv)<1]")
+        g.evaluate("OKU.chapter(2)"); a0=st(); k=swipe(300,262,6,90); a1=st(); swipe(340,90); a2=st(); swipe(90,340); a3=st(); swipe(90,340); a4=st()
+        print(name,'parmak',a0,round(k),a1,a2,a3,a4); assert a1==a0==[2,0,True] and k>20 and a2==[2,1,True] and a3==[2,0,True] and a4[0]==1 and a4[2],'parmakla çevirme'
+        g.evaluate("(()=>{const p=OKU.R.d.pages[8];OKU.jump({c:p[0],o:p[1]})})()"); g.wait_for_timeout(200)
     if mob: tap(vw/2,vh/2); g.wait_for_timeout(300); sh('4menu'); g.click('#bToc'); g.wait_for_timeout(200)
     for i in (1,2,0):
         g.click(f'#dToc [data-tab="{i}"]'); g.wait_for_timeout(150)

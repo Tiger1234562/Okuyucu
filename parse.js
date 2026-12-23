@@ -2,6 +2,8 @@
 // {title, author, chapters:[{t,h,n}], toc:[{t,c,g,d}], notes:{id:html}, imgs:{id:dataURL}, cover, pages:[[bölüm,konum]]}
 // h: temizlenmiş HTML, n: bölümün metin uzunluğu (konumlar karakter sayısıyla tutulur)
 
+import { zipLib } from './store.js';
+
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
 /* ---------- HTML temizleyici: yalnız izinli etiketler kalır ---------- */
@@ -71,7 +73,7 @@ async function shrink(blob, max, q = .8) {
 
 /* ---------- EPUB ---------- */
 async function epub(buf, say) {
-  const zip = await window.JSZip.loadAsync(buf);
+  const zip = await (await zipLib()).loadAsync(buf).catch(() => { throw new Error('Bu EPUB açılamadı, dosya bozuk olabilir.'); });
   const xml = (s, type = 'application/xml') => { const d = new DOMParser().parseFromString(s, type); return d.querySelector('parsererror') ? null : d; };
   const file = p => zip.file(p) || zip.file(decodeURIComponent(p));
   const resolve = (base, href) => {

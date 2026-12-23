@@ -60,7 +60,7 @@ input::placeholder,textarea::placeholder{color:var(--soft);opacity:.8}
 .desk #side h1{display:block;margin:0 0 18px;padding:0 10px}
 .desk #nav{flex-direction:column;gap:2px;padding:0;overflow:visible;flex:1}
 .desk #nav button{border:0;border-radius:8px;min-height:38px;padding:0 10px;width:100%;text-align:left}
-.desk #nav button:hover,.desk #bSet2:hover{background:var(--line)}
+.desk #nav button:hover:not([aria-current]),.desk #bSet2:hover{background:var(--line)}
 .desk #nav svg{display:block;width:20px;height:20px}.desk #nav small{display:block;margin-left:auto;font-size:13px;color:inherit;opacity:.75;font-variant-numeric:tabular-nums}
 .desk #nav span{overflow:hidden;text-overflow:ellipsis}
 .desk #nav b{display:block;font-size:13px;font-weight:600;color:var(--soft);padding:16px 10px 4px}
@@ -90,7 +90,7 @@ input::placeholder,textarea::placeholder{color:var(--soft);opacity:.8}
 .cov .g{position:absolute;inset:0;padding:13% 10% 10% 15%;display:flex;flex-direction:column;justify-content:space-between;color:#f1ece2;container-type:inline-size}
 .cov .g b{font:700 14cqw/1.12 Literata,Georgia,serif;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .cov .g span{font-size:max(8cqw,10px);opacity:.85;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#shelf,#notes{max-width:1240px;margin:auto;padding:22px 16px calc(40px + var(--sb))}.desk :is(#shelf,#notes){padding:24px 28px 40px}
+#shelf,#notes,#stats{max-width:1240px;margin:auto;padding:22px 16px calc(40px + var(--sb))}.desk :is(#shelf,#notes,#stats){padding:24px 28px 40px}
 #find{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,170px);gap:10px;margin-bottom:22px}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(98px,26vw,156px),1fr));gap:26px clamp(14px,2.4vw,28px)}
 .bk{position:relative}
@@ -112,6 +112,21 @@ input::placeholder,textarea::placeholder{color:var(--soft);opacity:.8}
 #grid.list .bk h3{margin:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#grid.list .bk h3 small{display:block;font-weight:400;font-size:13px;color:var(--soft)}
 #grid.list .bk p{padding:0;text-align:right}#grid.list .bk .ib{position:static}
 #grid:not(.list) h3 small{display:none}
+#stats h3{font:700 19px/1.25 Literata,Georgia,serif;margin:34px 0 10px}#stats>h3:first-child{margin-top:0}#stats p{margin:10px 0 0;font-size:15px}#stats .soft{font-size:13px;color:var(--soft);margin-top:22px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:18px 28px}
+.facts b{display:block;font:700 clamp(24px,3.4vw,34px)/1.1 Literata,Georgia,serif;white-space:nowrap}.facts span{font-size:14px;color:var(--soft)}
+.pb{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:left;padding:10px 0;border-top:1px solid var(--line);line-height:1.35}
+.pb:last-child{border-bottom:1px solid var(--line)}.pb:not(:disabled):hover{background:var(--panel)}.pb:disabled{cursor:default;color:inherit}
+.pb .t>b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pb strong{font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pb small{display:block;font-size:13px;color:var(--soft)}.hb{display:block;height:8px;margin:5px 0}.hb i{display:block;height:100%;background:var(--acc);border-radius:0 4px 4px 0}
+.hd{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-top:34px}.hd h3{margin:0!important}.hd .seg{margin:0;grid-auto-columns:minmax(64px,1fr)}.hd .seg button{min-height:36px}
+.cols{position:relative;display:flex;gap:2px;height:210px;margin-top:20px;border-top:1px dashed var(--line)}
+.cols em{position:absolute;right:0;top:-20px;font-style:normal;font-size:13px;color:var(--soft)}
+.cols button{flex:1;display:flex;flex-direction:column;height:100%}.cols button>span{flex:1;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--soft);width:100%}
+.cols i{display:block;width:min(70%,34px);background:var(--acc);border-radius:4px 4px 0 0;opacity:.62}.cols button:is(:hover,[aria-pressed=true]) i{opacity:1}
+.cols small{font-size:13px;color:var(--soft);text-align:center;width:100%;padding-top:6px;white-space:nowrap;overflow:hidden}.cols [aria-pressed=true] small{color:var(--ink);font-weight:600}
+@media(max-width:600px){.cols small{font-size:12px;overflow:visible}.cols button:nth-of-type(odd) small{visibility:hidden}.pb small{white-space:normal}}
+#mCol{display:flex;gap:10px}#mCol button{width:44px;height:44px;display:grid;place-items:center;border-radius:10px}#mCol i{width:26px;height:26px;border-radius:50%}#mCol [aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--ink)}
 #notes h3{font:700 19px/1.25 Literata,Georgia,serif;margin:28px 0 8px}#notes h3:first-child{margin-top:0}
 #notes .li{border:0;border-left:4px solid var(--m,var(--acc));background:var(--panel);margin:0 0 8px;padding:11px 14px;border-radius:0 8px 8px 0}
 </style>
@@ -154,6 +169,7 @@ input::placeholder,textarea::placeholder{color:var(--soft);opacity:.8}
     <p id="sync"></p>
   </section>
   <section id="notes" hidden></section>
+  <section id="stats" hidden></section>
   </div></div>
 </main>
 <div id="drop" hidden>Bırak, ekleyeyim</div>
@@ -311,6 +327,7 @@ body:not(.desk) #sKeys{display:none}
 <dialog id="dLook" aria-labelledby="hLook"><header><h2 id="hLook">Görünüm</h2><button class="ib" data-x aria-label="Kapat"></button></header><div class="in">
   <div class="f"><b>Tema</b><div id="themes"></div>
     <div class="cust"><label><input type="color" id="cBg">Zemin rengi</label><label><input type="color" id="cInk">Yazı rengi</label></div><p id="ratio"></p></div>
+  <div class="f"><b>Gece ve gündüz teması</b><div class="seg" id="autos"></div></div>
   <div class="f"><b>Yazı tipi</b><div class="seg two" id="fonts"></div></div>
   <div class="f"><label for="rSize">Yazı boyutu <output></output></label><input type="range" id="rSize" min="13" max="34" step="1"></div>
   <div class="f"><label for="rLine">Satır aralığı <output></output></label><input type="range" id="rLine" min="1.2" max="2.2" step="0.05"></div>
@@ -320,12 +337,13 @@ body:not(.desk) #sKeys{display:none}
   <div class="f"><b>Okuma biçimi</b><div class="seg" id="modes"></div></div>
   <div class="f"><label for="rDim">Ekranı karart <output></output></label><input type="range" id="rDim" min="0" max="70" step="5"></div>
   <div class="f"><label for="rWarm">Sıcak ışık <output></output></label><input type="range" id="rWarm" min="0" max="60" step="5"></div>
+  <div class="f"><b>Okurken ekran</b><div class="seg" id="awakes"></div></div>
   <button class="btn o" id="bReset">Varsayılana dön</button>
 </div></dialog>
 <dialog id="dNote" aria-label="Dipnot"><div class="in"></div></dialog>
 <dialog id="dGo" class="mid" aria-labelledby="hGo"><header><h2 id="hGo">Sayfaya git</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="goForm"><label><span id="goL"></span><input type="number" id="goN" min="1" inputmode="numeric"></label><button class="btn">Git</button></form></dialog>
-<dialog id="dMark" class="mid" aria-labelledby="hMark"><header><h2 id="hMark">Not</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="markForm"><p id="mText" style="margin:0;max-height:22dvh;overflow:auto"></p><label>Notun<textarea id="mNote" rows="4"></textarea></label><div class="row"><button class="btn">Kaydet</button><button class="btn o" type="button" id="mDel">Vurguyu sil</button></div></form></dialog>
-<dialog id="dBook" class="mid" aria-labelledby="hBook"><header><h2 id="hBook">Kitap bilgileri</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="bookForm"><label>Ad<input type="text" id="kT"></label><label>Yazar<input type="text" id="kA"></label><label>Raf<input type="text" id="kS" list="shelves" placeholder="Örneğin Warhammer"></label><datalist id="shelves"></datalist><p id="kI" style="margin:0;color:var(--soft);font-size:14px"></p><div class="row"><button class="btn">Kaydet</button><button class="btn o" type="button" id="kUp" hidden>Şimdi eşitle</button><button class="btn o" type="button" id="kDel">Kitabı sil</button></div></form></dialog>
+<dialog id="dMark" class="mid" aria-labelledby="hMark"><header><h2 id="hMark">Not</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="markForm"><div id="mCol" role="group" aria-label="Vurgu rengi"></div><p id="mText" style="margin:0;max-height:22dvh;overflow:auto"></p><label>Notun<textarea id="mNote" rows="4"></textarea></label><div class="row"><button class="btn">Kaydet</button><button class="btn o" type="button" id="mDel">Vurguyu sil</button></div></form></dialog>
+<dialog id="dBook" class="mid" aria-labelledby="hBook"><header><h2 id="hBook">Kitap bilgileri</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="bookForm"><label>Ad<input type="text" id="kT"></label><label>Yazar<input type="text" id="kA"></label><label>Raf<input type="text" id="kS" list="shelves" placeholder="Örneğin Warhammer"></label><datalist id="shelves"></datalist><p id="kI" style="margin:0;color:var(--soft);font-size:14px"></p><div class="row"><button class="btn">Kaydet</button><button class="btn o" type="button" id="kDone"></button><button class="btn o" type="button" id="kUp" hidden>Şimdi eşitle</button><button class="btn o" type="button" id="kDel">Kitabı sil</button></div></form></dialog>
 <dialog id="dAdd" class="mid" aria-labelledby="hAdd"><header><h2 id="hAdd">Kitap ekle</h2><button class="ib" data-x aria-label="Kapat"></button></header><div class="in stack2"><button class="btn" id="aFile">Dosya seç (EPUB, PDF, TXT, HTML)</button><form class="stack2" id="pasteForm"><label>Ya da metin yapıştır<textarea id="pX" rows="7" placeholder="Web romanı bölümü, makale, ne istersen"></textarea></label><label>Başlık<input type="text" id="pT"></label><button class="btn o">Metni ekle</button></form></div></dialog>
 <dialog id="dSet" class="mid" aria-labelledby="hSet"><header><h2 id="hSet">Ayarlar</h2><button class="ib" data-x aria-label="Kapat"></button></header><div class="in">
   <div class="f" id="sSync"><b>Telefon ve bilgisayarı eşitle</b><p id="gState"></p>
@@ -338,7 +356,6 @@ body:not(.desk) #sKeys{display:none}
 </div></dialog>
 <dialog id="dBusy" class="mid" aria-labelledby="hBusy"><div class="in" style="padding-top:20px"><h2 id="hBusy">Kitap hazırlanıyor</h2><div class="bar"><i style="width:0"></i></div><p style="margin:0;font-size:14px;color:var(--soft)"></p></div></dialog>
 
-<script src="lib/jszip.min.js" defer></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
