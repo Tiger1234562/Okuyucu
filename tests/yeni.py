@@ -53,6 +53,11 @@ def run(b,ad,vw,vh,mob):
         g.mouse.move(vw*.35,vh*.5); w(80); x=E("OKU.rl.i"); g.mouse.move(vw*.35,vh*.7); w(80); ok(E("OKU.rl.i")>x,'pc cetvel fareyi izliyor'); g.keyboard.press('c'); w(200); ok(E("document.getElementById('rule').hidden"),'pc C kapatıyor'); g.keyboard.press('c'); g.keyboard.press('ArrowDown'); w(200); g.keyboard.press('h'); w(250); ok(E("!!document.querySelector('.map')"),'pc H harita')
     E("OKU.V.rule=0;OKU.ruler();document.getElementById('dToc').close();document.getElementById('bBack').click()"); w(300)
     ok(E("document.documentElement.scrollWidth-innerWidth")<=0,ad+' taşma yok')
+    # arama ve kaydırma sürerken kitap kapanırsa: hata yok, "geri dön" bildirimi kitaplıkta kalmaz
+    for ms in (0,120,230,400):
+        E("OKU.openBook('deneme1')"); w(400); E("()=>{OKU.openToc(2);const f=document.getElementById('fq');f.value='gemi';f.dispatchEvent(new Event('input'));const s=document.getElementById('seek');s.value=700;s.dispatchEvent(new Event('input'))}"); w(ms); E("document.getElementById('bBack').click()"); w(500)
+    ok(E("document.getElementById('toast').hidden||!document.querySelector('#toast button')"),ad+' kapanınca eski bildirim kalkıyor')
+    E("OKU.Y.G.others=[{id:'aaaa1',t:'Uzaktaki',p:.3}];OKU.shelf()"); g.click('[data-hide=aaaa1]'); w(150); ok(g.inner_text('#others')=='',ad+' öbür cihaz listesinden kaldırma'); E("OKU.Y.G.others=[]")
     # gerçek dosyalarla açılış
     g.set_input_files('#file','tests/deneme.pdf'); g.wait_for_selector('#read:not([hidden])'); w(800); ok(E("OKU.terms().length")>=0,ad+' pdf terimleri',E("OKU.terms().slice(0,4).map(x=>x.t)")); E("document.getElementById('bBack').click()"); w(300)
     g.set_input_files('#file','tests/buyuk.pdf'); g.wait_for_function("OKU.R.b&&OKU.R.d.chapters.length>1&&OKU.R.b.title!=='Deneme'&&!document.querySelector('#dBusy[open]')",timeout=60000); w(900)

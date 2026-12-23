@@ -283,7 +283,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
     <div class="a"><button class="ib" id="bPrevC" aria-label="Önceki bölüm"></button><input type="range" id="seek" min="0" max="1000" aria-label="Kitaptaki yer"><button class="ib" id="bNextC" aria-label="Sonraki bölüm"></button></div>
     <div class="z"><button id="bGo"></button><span id="zL"></span></div>
   </div></div>
-  <dialog id="dToc" class="side" aria-label="Kitapta"><div class="tabs" role="tablist"><button role="tab" data-tab="0">İçindekiler</button><button role="tab" data-tab="1">Notlar</button><button role="tab" data-tab="2">Ara</button><button role="tab" data-tab="3">Harita</button><button class="ib" data-x aria-label="Kapat"></button></div><div id="tocList"></div><div id="findBox"><div class="in"><input type="search" id="fq" placeholder="Kelime ya da cümle" aria-label="Kitapta aranacak metin" enterkeyhint="search"></div><div id="fList"></div></div></dialog>
+  <dialog id="dToc" class="side" aria-label="Kitapta"><div class="tabs"><div role="tablist" style="display:contents"><button role="tab" data-tab="0">İçindekiler</button><button role="tab" data-tab="1">Notlar</button><button role="tab" data-tab="2">Ara</button><button role="tab" data-tab="3">Harita</button></div><button class="ib" data-x aria-label="Kapat"></button></div><div id="tocList"></div><div id="findBox"><div class="in"><input type="search" id="fq" placeholder="Kelime ya da cümle" aria-label="Kitapta aranacak metin" enterkeyhint="search"></div><div id="fList"></div></div></dialog>
 </section>
 <div id="sel" role="toolbar" aria-label="Seçili metin" hidden></div>
 <div id="warm"></div><div id="dim"></div>
@@ -332,6 +332,7 @@ input[type=color]{width:44px;height:44px;border:1.5px solid var(--line);border-r
 .map i{grid-column:1/-1;position:relative;display:block;height:14px;margin-top:5px;background:var(--line);border-radius:4px}.map button:hover i{outline:2px solid var(--soft)}.map i em{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--acc) 55%,var(--line));border-radius:4px}.map u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--ink);border-radius:2px}
 .map b,.key b{position:absolute;top:3px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--m,var(--ink));box-shadow:0 0 0 1.5px var(--panel)}.key b{position:static;display:inline-block;margin:0 3px 0 12px;vertical-align:0}.key b:first-child{margin-left:0}
 b.bm{border-radius:0!important;width:7px!important;height:11px!important;top:0!important;background:var(--acc)!important;clip-path:polygon(0 0,100% 0,100% 100%,50% 70%,0 100%)}b.ed{border-radius:1px!important;background:var(--ink)!important;width:3px!important;margin-left:-1px!important}.key b.ed{margin-left:12px!important}
+#others p{display:flex;align-items:center;gap:4px}#others .ib{flex:none;margin-left:-10px}
 .none{padding:20px;color:var(--soft);margin:0}
 .stack2{display:grid;gap:12px}.stack2 label{font-weight:600;font-size:15px;display:grid;gap:5px}
 #dBusy .bar{margin:14px 0 6px}

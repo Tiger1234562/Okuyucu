@@ -115,6 +115,7 @@ const NAV = [['all', 'Tüm kitaplar', 'all'], ['now', 'Okunuyor', 'now'], ['new'
 let sec = 'all', q = '', by = ls.get('ok.sort', 'at'), list = ls.get('ok.list', false);
 const inSec = (b, s) => s === 'all' || (s === 'now' ? pct(b) > 0 && pct(b) < 100 : s === 'new' ? !pct(b) : s === 'ok' ? pct(b) === 100 : s === 'r:' + b.shelf);
 const when = t => { if (!t) return ''; const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return d <= 0 ? 'Bugün' : d === 1 ? 'Dün' : d < 7 ? d + ' gün önce' : new Date(t).toLocaleDateString('tr', { day: 'numeric', month: 'short', year: d > 300 ? 'numeric' : undefined }); };
+const hid = ls.get('ok.hid', {}), hide = id => { hid[id] = 1; ls.set('ok.hid', hid); }; // burada silinen ya da listeden kaldırılan kitaplar
 function shelf() {
   const all = [...S.books.values()].sort((a, b) => lastAt(b) - lastAt(a)), cur = all[0], shelves = [...new Set(all.map(b => b.shelf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr')), nn = [...S.marks.values()].filter(m => m.k !== 'ed' && S.books.has(m.b)).length;
   if (sec.startsWith('r:') && !shelves.includes(sec.slice(2))) sec = 'all';
@@ -125,7 +126,8 @@ function shelf() {
   const notes = sec === 'note' && cur, stats = sec === 'stat'; $('empty').hidden = !!cur || stats; $('notes').hidden = !notes; $('stats').hidden = !stats; $('shelf').hidden = !cur || notes || stats; $('bar').classList.toggle('bos', !cur || notes || stats); $('now').hidden = !cur || sec !== 'all' || !!q;
   $('bView').innerHTML = ico(list ? 'grid' : 'list'); $('bView').title = list ? 'Kapaklarla göster' : 'Liste olarak göster'; $('bView').setAttribute('aria-label', $('bView').title);
   if (stats) return statPage();
-  put('others', Y.G.others.length ? '<b>Öbür cihazında olup burada olmayanlar</b>' + Y.G.others.map(o => `<p>${esc(o.t)}${o.p ? `, %${Math.floor(o.p * 100)}` : ''}</p>`).join('') + '<p>Aynı dosyayı buraya da eklersen kaldığın yerden açılır.</p>' : '');
+  const far = Y.G.others.filter(o => !hid[o.id]);
+  put('others', far.length ? '<b>Öbür cihazında olup burada olmayanlar</b>' + far.map(o => `<p><button class="ib" data-hide="${esc(o.id)}" aria-label="${esc(o.t)} kitabını listeden kaldır">${ico('x')}</button>${esc(o.t)}${o.p ? `, %${Math.floor(o.p * 100)}` : ''}</p>`).join('') + '<p>Aynı dosyayı buraya da eklersen kaldığın yerden açılır.</p>' : '');
   if (!cur) return; if (notes) return allNotes();
   const spent = T.ofBook(cur.id).s, left = cur.n * (1 - (D.posOf(cur)?.p || 0));
   put('now', `<div><button class="cov" data-open="${esc(cur.id)}" aria-label="${esc(cur.title)} kitabını aç">${cover(cur)}</button><div><h2>${esc(cur.title)}</h2><p>${esc(cur.author || KIND[cur.kind] || '')}</p><div class="bar"><i style="width:${pct(cur)}%"></i></div><p>%${pct(cur)}${cur.n && pct(cur) < 100 ? `, kalan yaklaşık ${dur(left, cur.id)}` : ''}</p>${spent >= 60 ? `<p>${fmt(spent)} okudun</p>` : ''}<button class="btn" data-open="${esc(cur.id)}">${pct(cur) === 100 ? 'Aç' : pct(cur) ? 'Devam et' : 'Okumaya başla'}</button></div></div>`);
@@ -182,7 +184,7 @@ for (const id of ['q', 'q2']) $(id).oninput = e => { q = e.target.value.trim(); 
 for (const id of ['sort', 'sort2']) { $(id).value = by; $(id).onchange = e => { by = e.target.value; ls.set('ok.sort', by); $('sort').value = $('sort2').value = by; shelf(); }; }
 const KIND = { pdf: 'PDF', epub: 'EPUB', txt: 'Metin', html: 'HTML' };
 const dur = (ch, id) => { const m = Math.max(1, Math.round(ch / T.speed(id))); return m < 60 ? m + ' dk' : `${Math.floor(m / 60)} sa ${m % 60} dk`; };
-$('lib').addEventListener('click', e => { const o = e.target.closest('[data-open]'), m = e.target.closest('[data-more]'); if (o) openBook(o.dataset.open); if (m) details(m.dataset.more); });
+$('lib').addEventListener('click', e => { const o = e.target.closest('[data-open]'), m = e.target.closest('[data-more]'), h = e.target.closest('[data-hide]'); if (h) { hide(h.dataset.hide); shelf(); } if (o) openBook(o.dataset.open); if (m) details(m.dataset.more); });
 
 let edit;
 function details(id) {
@@ -195,7 +197,7 @@ $('kDone').onclick = () => { const on = pct(edit) !== 100, o = D.posOf(edit); if
 $('kUp').onclick = async () => { $('dBook').close(); toast('Eşitleniyor…'); await D.upload(edit.id).then(() => toast('Eşitlendi.'), er => toast(er.message || 'Eşitlenemedi.')); };
 $('kDel').onclick = async e => {
   const k = e.currentTarget; if (!k.classList.contains('r')) { k.className = 'btn r'; k.textContent = edit.synced ? 'Evet, her cihazdan sil' : Y.G.on ? 'Evet, bu cihazdan sil' : 'Evet, notlarıyla sil'; return; }
-  $('dBook').close(); await D.removeBook(edit.id).then(() => toast('Kitap silindi.'), () => toast('Silinemedi. Bağlantını kontrol edip yeniden dene.'));
+  $('dBook').close(); hide(edit.id); await D.removeBook(edit.id).then(() => toast('Kitap silindi.'), () => toast('Silinemedi. Bağlantını kontrol edip yeniden dene.'));
 };
 
 /* ---------- Kitap ekleme ---------- */
@@ -266,7 +268,8 @@ async function openBook(id) {
     if (!ls.get('ok.hint')) { ls.set('ok.hint', 1); toast(desk() ? 'Ok tuşları ya da tekerlek sayfa çevirir. F11 tam ekran yapar.' : V.mode === 'page' ? 'Kenarlara dokun: sayfa çevir. Ortaya dokun: menü.' : 'Ortaya dokun: menü.', null, null, 6500); }
   } catch (er) { console.warn(er); close(); toast(er.message || 'Kitap açılamadı.'); }
 }
-function close() { if (R.b && R.d) store(true); T.pause(); R.b = R.d = null; awake(); full(false); if (APP) D.invoke('set_title', { title: 'Okuyucu' }); $('dToc').close(); pdfOff(); $('read').hidden = true; $('lib').inert = false; $('sel').hidden = true; $('dLook').close(); $('dNote').close(); flow.textContent = ''; ss.set('ok.open', null); shelf(); }
+function close() { if (R.b && R.d) store(true); clearTimeout(fT); clearTimeout(R.sk); clearTimeout(R.fl); R.sk0 = null; search.n = (search.n || 0) + 1; if ($('toast').querySelector('button')) $('toast').hidden = true; // bekleyen arama ve kaydırma kapanan kitaba dokunmasın
+  T.pause(); R.b = R.d = null; awake(); full(false); if (APP) D.invoke('set_title', { title: 'Okuyucu' }); $('dToc').close(); pdfOff(); $('read').hidden = true; $('lib').inert = false; $('sel').hidden = true; $('dLook').close(); $('dNote').close(); flow.textContent = ''; ss.set('ok.open', null); shelf(); }
 $('bBack').onclick = close;
 async function full(on) { // odak modu: yalnız metin
   const now = $('read').classList.contains('focus'), to = on ?? !now; if (to === now) return; $('read').classList.toggle('focus', to); $('dLook').close();
@@ -582,7 +585,7 @@ function mapHTML() {
   const p = here(), ms = marksOf(R.b), fx = [...S.marks.values()].filter(m => m.b === R.b.id && m.k === 'ed'), big = Math.max(...R.d.chapters.map(c => c.n), 1);
   return `<p class="none" style="padding-bottom:6px">Şeride dokun, oraya git. Dolu kısım okuduğun yer.</p><div class="map">` + R.d.chapters.map((ch, c) => {
     const at = c < p.c ? 100 : c === p.c ? p.o / Math.max(1, ch.n) * 100 : 0, dot = m => `<b style="left:${Math.min(100, m.s / Math.max(1, ch.n) * 100)}%;--m:${COL[m.k] || 'var(--ink)'}"${m.k === 'bm' ? ' class="bm"' : m.k === 'ed' ? ' class="ed"' : ''}></b>`, pg = R.d.pages?.length ? R.d.pages.findIndex(x => x[0] === c) + 1 : 0;
-    return `<button data-map="${c}"${c === p.c ? ' aria-current="true"' : ''} aria-label="${esc(ch.t)}"><span>${esc(ch.t)}</span><small>${pg ? 's. ' + pg : ''}</small><i style="width:${Math.max(3, ch.n / big * 100)}%"><em style="width:${at}%"></em>${c === p.c ? `<u style="left:${at}%"></u>` : ''}${[...ms, ...fx].filter(m => m.c === c).map(dot).join('')}</i></button>`; }).join('') + `</div><p class="none key"><b class="bm"></b> yer imi <b style="--m:${COL.y}"></b> vurgu <b class="ed"></b> düzeltme</p>`;
+    return `<button data-map="${c}"${c === p.c ? ' aria-current="true"' : ''}><span>${esc(ch.t)}</span><small>${pg ? 's. ' + pg : ''}</small><i style="width:${Math.max(3, ch.n / big * 100)}%"><em style="width:${at}%"></em>${c === p.c ? `<u style="left:${at}%"></u>` : ''}${[...ms, ...fx].filter(m => m.c === c).map(dot).join('')}</i></button>`; }).join('') + `</div><p class="none key"><b class="bm"></b> yer imi <b style="--m:${COL.y}"></b> vurgu <b class="ed"></b> düzeltme</p>`;
 }
 function mapGo(b, e) { const c = +b.dataset.map, q = b.querySelector('i').getBoundingClientRect(), k = e.detail === 0 || e.clientX > q.right + 12 || e.clientY < q.top - 6 ? 0 : Math.max(0, Math.min(1, (e.clientX - q.left) / q.width)); panelDone(); leap(() => jump({ c, o: Math.min(R.d.chapters[c].n - 1, Math.round(k * R.d.chapters[c].n)) })); ui(false); }
 function openFind() { full(false); openToc(2); }
@@ -590,8 +593,9 @@ $('bFind').onclick = openFind;
 let fT; $('fq').oninput = () => { clearTimeout(fT); fT = setTimeout(search, 220); };
 const air = s => s.replace(/([.!?…”"’])(?=[\p{Lu}“"—])/gu, '$1 '); // paragraf birleşimlerine boşluk
 async function search() {
+  if (!R.d) return; const d = R.d;
   const q = low($('fq').value.trim()), L = $('fList'), run = search.n = (search.n || 0) + 1; if (q.length < 2) { L.innerHTML = ''; return; } const out = []; let n = 0;
-  for (let c = 0; c < R.d.chapters.length; c++) { if (c % 6 === 5) { await new Promise(r => setTimeout(r)); if (run !== search.n) return; } const ch = R.d.chapters[c], T = ch.x ??= parseHTML(ch.h).textContent, t = low(T); for (let i = t.indexOf(q); i >= 0; i = t.indexOf(q, i + q.length)) { n++; if (out.length < 300) out.push([c, i, T]); } }
+  for (let c = 0; c < R.d.chapters.length; c++) { if (c % 6 === 5) { await new Promise(r => setTimeout(r)); if (run !== search.n || R.d !== d) return; } const ch = d.chapters[c], T = ch.x ??= parseHTML(ch.h).textContent, t = low(T); for (let i = t.indexOf(q); i >= 0; i = t.indexOf(q, i + q.length)) { n++; if (out.length < 300) out.push([c, i, T]); } }
   L.innerHTML = `<p class="none" style="padding-block:4px 10px">${n ? `${n} sonuç${n > 300 ? ', ilk 300 tanesi' : ''}` : 'Sonuç yok.'}</p>` + out.map(([c, i, T]) => `<button class="li" data-c="${c}" data-o="${i}">${i > 50 ? '…' : ''}${esc(air(T.slice(Math.max(0, i - 50), i)))}<em class="h">${esc(T.slice(i, i + q.length))}</em>${esc(air(T.slice(i + q.length, i + q.length + 70)))}…<small>${esc(R.d.chapters[c].t)}${R.d.pages?.length ? ', s. ' + pageAt(c, i) : ''}</small></button>`).join('');
 }
 $('fList').onclick = e => { const b = e.target.closest('.li'); if (!b) return; panelDone(); leap(() => jump({ c: +b.dataset.c, o: +b.dataset.o }, $('fq').value.trim().length)); ui(false); };
@@ -601,7 +605,7 @@ let io, tasks = new Map();
 function pdfOff() { io?.disconnect(); io = null; for (const t of tasks.values()) t.cancel?.(); tasks.clear(); pagesEl.textContent = ''; R.pdf?.destroy?.(); R.pdf = null; }
 async function origOpen(pg) {
   R.op = pg || 1; if (!R.pdf) { const b = R.b, f = await D.pdfFile(b.id); const doc = await openPDF(f); if (R.b !== b) return doc.destroy(); R.pdf = doc; }
-  const v = (await R.pdf.getPage(1)).getViewport({ scale: 1 }); R.asp = v.height / v.width; drawPages();
+  const v = (await R.pdf.getPage(1)).getViewport({ scale: 1 }); if (!R.b || !R.pdf) return; R.asp = v.height / v.width; drawPages();
 }
 function drawPages() {
   if (!R.pdf) return; io?.disconnect(); for (const t of tasks.values()) t.cancel?.(); tasks.clear();
