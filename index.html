@@ -218,6 +218,13 @@ mark{color:inherit;border-radius:2px;background:color-mix(in srgb,var(--m) 48%,t
 mark[data-k=y]{--m:#e2b714}mark[data-k=g]{--m:#4f9d5b}mark[data-k=b]{--m:#4a8bd0}mark[data-k=p]{--m:#d0588a}
 mark[data-note]{border-bottom:2px solid var(--acc)}
 mark[data-k=hit]{background:var(--acc);color:var(--bg)}
+#flow [data-w]{text-decoration:underline dotted color-mix(in srgb,var(--acc) 75%,transparent);text-decoration-thickness:1.5px;text-underline-offset:.22em;cursor:pointer}
+#rule{position:absolute;pointer-events:none;z-index:2;border-radius:6px}
+#rule.k1{background:color-mix(in srgb,var(--acc) 17%,transparent)}
+#rule.k2{border-radius:0;border-bottom:2px solid var(--acc)}
+#rule.k3{box-shadow:0 0 0 200vmax color-mix(in srgb,var(--bg) 68%,transparent)}
+small.tel{color:var(--soft);font-size:13px}.desk small.tel{display:none}
+#eB{position:absolute;left:0;top:70px;bottom:70px;width:26px;z-index:3;touch-action:none}.desk #eB{display:none}
 #next{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:40px;font:16px var(--ui)}
 #pages{position:absolute;inset:0;overflow:auto;padding:14px 10px 80px;-webkit-overflow-scrolling:touch}
 #pages .pg{position:relative;margin:0 auto 14px;background:var(--pbg);isolation:isolate}
@@ -248,6 +255,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #dim,#warm{position:fixed;inset:0;pointer-events:none;z-index:2147483000}
 #dim{background:#000;opacity:0}#warm{background:#ff8a1f;mix-blend-mode:multiply;opacity:0}
 #sel{position:fixed;z-index:20;display:flex;align-items:center;background:var(--ink);color:var(--bg);border-radius:12px;padding:3px;box-shadow:0 6px 20px #0005;max-width:calc(100vw - 16px)}
+#sel{flex-wrap:wrap;width:min(340px,calc(100vw - 16px))}#sel>*{flex:1 0 auto}#sel>b{flex-basis:100%;height:1px;background:color-mix(in srgb,var(--bg) 25%,transparent)}
 #sel button,#sel a{min-width:42px;height:44px;display:grid;place-items:center;border-radius:9px;color:inherit;text-decoration:none;font-size:14px;font-weight:600;padding:0 8px}
 #sel button[data-k]{padding:0;min-width:38px}
 #sel i{width:22px;height:22px;border-radius:50%;display:block}
@@ -256,7 +264,8 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 </style>
 <section id="read" aria-label="Okuma ekranı" hidden>
   <div id="stage">
-    <div id="box"><div id="view" tabindex="-1"><article id="flow"></article></div><div id="pages" hidden></div></div>
+    <div id="box"><div id="view" tabindex="-1"><article id="flow"></article></div><div id="pages" hidden></div><div id="rule" hidden></div></div>
+    <div id="eB" aria-hidden="true"></div>
     <div id="foot"><span></span><span></span></div>
     <button class="edge" id="eL" aria-label="Önceki sayfa" tabindex="-1"></button><button class="edge" id="eR" aria-label="Sonraki sayfa" tabindex="-1"></button>
   </div>
@@ -273,7 +282,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
     <div class="a"><button class="ib" id="bPrevC" aria-label="Önceki bölüm"></button><input type="range" id="seek" min="0" max="1000" aria-label="Kitaptaki yer"><button class="ib" id="bNextC" aria-label="Sonraki bölüm"></button></div>
     <div class="z"><button id="bGo"></button><span id="zL"></span></div>
   </div></div>
-  <dialog id="dToc" class="side" aria-label="Kitapta"><div class="tabs" role="tablist"><button role="tab" data-tab="0">İçindekiler</button><button role="tab" data-tab="1">Notlarım</button><button role="tab" data-tab="2">Ara</button><button class="ib" data-x aria-label="Kapat"></button></div><div id="tocList"></div><div id="findBox"><div class="in"><input type="search" id="fq" placeholder="Kelime ya da cümle" aria-label="Kitapta aranacak metin" enterkeyhint="search"></div><div id="fList"></div></div></dialog>
+  <dialog id="dToc" class="side" aria-label="Kitapta"><div class="tabs" role="tablist"><button role="tab" data-tab="0">İçindekiler</button><button role="tab" data-tab="1">Notlar</button><button role="tab" data-tab="2">Ara</button><button role="tab" data-tab="3">Harita</button><button class="ib" data-x aria-label="Kapat"></button></div><div id="tocList"></div><div id="findBox"><div class="in"><input type="search" id="fq" placeholder="Kelime ya da cümle" aria-label="Kitapta aranacak metin" enterkeyhint="search"></div><div id="fList"></div></div></dialog>
 </section>
 <div id="sel" role="toolbar" aria-label="Seçili metin" hidden></div>
 <div id="warm"></div><div id="dim"></div>
@@ -293,7 +302,7 @@ dialog .in{padding:6px 20px 22px}
 #findBox .in{padding:12px 16px 8px}
 #dLook{position:fixed;z-index:30;inset:auto 0 0 0;width:100%;max-height:62dvh;overflow:auto;border-radius:18px 18px 0 0;margin:0;border-top:1px solid var(--line);padding-bottom:var(--sb)}
 #dNote{position:fixed;z-index:30;inset:auto 0 0 0;width:min(640px,100%);margin:0 auto;max-height:52dvh;overflow:auto;border-radius:18px 18px 0 0;border-top:3px solid var(--acc);padding-bottom:var(--sb)}
-#dNote .in{font-family:var(--rf);font-size:calc(var(--rs)*.92);line-height:1.5;padding-top:14px}#dNote p{margin:0 0 .6em}
+#dNote .in{font-family:var(--rf);font-size:calc(var(--rs)*.92);line-height:1.5;padding-top:14px}#dNote p{margin:0 0 .6em}#dNote h2{margin:0 0 .4em;font-size:1.15em}#dNote .say{font-family:var(--ui);font-size:15px}#dNote p.say{color:var(--soft)}#dNote .li{padding-inline:0}#dNote .li.more{color:var(--acc);font-weight:600}#dNote div.say{border-top:1px solid var(--line)}#dNote .li:last-child{border:0}
 @media(min-width:760px){#dLook{padding:0;inset:60px 16px auto auto;width:370px;max-height:calc(100dvh - 84px);border-radius:16px;border:1px solid var(--line)}#dNote{bottom:44px;border-radius:14px}}
 .f{padding:12px 0;border-top:1px solid var(--line)}.f:first-child{border:0;padding-top:4px}
 .f>label,.f>b{display:flex;justify-content:space-between;font-weight:600;font-size:15px}
@@ -309,7 +318,7 @@ input[type=color]{width:44px;height:44px;border:1.5px solid var(--line);border-r
 .seg button{min-height:44px;border-radius:10px;border:1.5px solid var(--line);font-size:14px;line-height:1.2;padding:4px}
 .seg.two{grid-auto-flow:row;grid-template-columns:1fr 1fr}
 .tabs{display:flex;gap:2px;padding:calc(4px + var(--st)) 6px 0 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
-.tabs button[role=tab]{min-height:46px;padding:0 10px;border-bottom:3px solid transparent;font-weight:600}.tabs .ib{margin-left:auto}
+.tabs button[role=tab]{min-height:46px;padding:0 8px;font-size:15px;border-bottom:3px solid transparent;font-weight:600}.tabs .ib{margin-left:auto}
 .tabs button[aria-selected=true]{border-color:var(--acc)}
 .li{display:block;width:100%;text-align:left;padding:11px 20px;border-bottom:1px solid var(--line);line-height:1.35}
 .li:hover{background:var(--line)}.li[aria-current]{font-weight:700;color:var(--acc)}
@@ -317,6 +326,11 @@ input[type=color]{width:44px;height:44px;border:1.5px solid var(--line);border-r
 .li em.h{font-style:normal;font-weight:700;color:var(--acc)}
 .nt{display:grid;grid-template-columns:minmax(0,1fr) 44px;border-bottom:1px solid var(--line);align-items:center}.nt .li{border:0;padding-right:4px}
 .nt .li::before{content:"";float:left;width:10px;height:10px;border-radius:50%;background:var(--m,var(--acc));margin:6px 9px 0 0}
+.sub{font:700 16px/1.3 Literata,Georgia,serif;margin:0;padding:18px 20px 6px}.nt.fx{grid-template-columns:minmax(0,1fr) auto;padding-right:12px}.nt.fx .li::before{display:none}.nt.fx .btn{min-height:36px;padding:0 12px;font-size:14px}
+.map{padding:0 20px 8px}.map button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;width:100%;text-align:left;padding:7px 0 9px;font-size:14px;line-height:1.3}.map button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.map small{color:var(--soft);font-size:13px}.map [aria-current]>span{font-weight:700;color:var(--acc)}
+.map i{grid-column:1/-1;position:relative;display:block;height:14px;margin-top:5px;background:var(--line);border-radius:4px}.map button:hover i{outline:2px solid var(--soft)}.map i em{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--acc) 55%,var(--line));border-radius:4px}.map u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--ink);border-radius:2px}
+.map b,.key b{position:absolute;top:3px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--m,var(--ink));box-shadow:0 0 0 1.5px var(--panel)}.key b{position:static;display:inline-block;margin:0 3px 0 12px;vertical-align:0}.key b:first-child{margin-left:0}
+b.bm{border-radius:0!important;width:7px!important;height:11px!important;top:0!important;background:var(--acc)!important;clip-path:polygon(0 0,100% 0,100% 100%,50% 70%,0 100%)}b.ed{border-radius:1px!important;background:var(--ink)!important;width:3px!important;margin-left:-1px!important}.key b.ed{margin-left:12px!important}
 .none{padding:20px;color:var(--soft);margin:0}
 .stack2{display:grid;gap:12px}.stack2 label{font-weight:600;font-size:15px;display:grid;gap:5px}
 #dBusy .bar{margin:14px 0 6px}
@@ -335,14 +349,17 @@ body:not(.desk) #sKeys{display:none}
   <div class="f"><b>Paragraf</b><div class="seg" id="paras"></div></div>
   <div class="f"><b>Hizalama</b><div class="seg" id="aligns"></div></div>
   <div class="f"><b>Okuma biçimi</b><div class="seg" id="modes"></div></div>
-  <div class="f"><label for="rDim">Ekranı karart <output></output></label><input type="range" id="rDim" min="0" max="70" step="5"></div>
+  <div class="f"><label for="rDim">Ekranı karart <output></output></label><input type="range" id="rDim" min="0" max="80" step="5"><small class="tel">Okurken sol kenarda parmağını yukarı aşağı kaydırarak da değişir.</small></div>
   <div class="f"><label for="rWarm">Sıcak ışık <output></output></label><input type="range" id="rWarm" min="0" max="60" step="5"></div>
+  <div class="f"><b>Okuma cetveli</b><div class="seg" id="rules"></div><div class="seg" id="ruleNs"></div></div>
+  <div class="f"><b>Dipnotlu terimlerin altı</b><div class="seg" id="termsS"></div></div>
   <div class="f"><b>Okurken ekran</b><div class="seg" id="awakes"></div></div>
   <button class="btn o" id="bReset">Varsayılana dön</button>
 </div></dialog>
 <dialog id="dNote" aria-label="Dipnot"><div class="in"></div></dialog>
 <dialog id="dGo" class="mid" aria-labelledby="hGo"><header><h2 id="hGo">Sayfaya git</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="goForm"><label><span id="goL"></span><input type="number" id="goN" min="1" inputmode="numeric"></label><button class="btn">Git</button></form></dialog>
 <dialog id="dMark" class="mid" aria-labelledby="hMark"><header><h2 id="hMark">Not</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="markForm"><div id="mCol" role="group" aria-label="Vurgu rengi"></div><p id="mText" style="margin:0;max-height:22dvh;overflow:auto"></p><label>Notun<textarea id="mNote" rows="4"></textarea></label><div class="row"><button class="btn">Kaydet</button><button class="btn o" type="button" id="mDel">Vurguyu sil</button></div></form></dialog>
+<dialog id="dFix" class="mid" aria-labelledby="hFix"><header><h2 id="hFix">Cümleyi düzelt</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="fixForm"><p id="fOld" style="margin:0;color:var(--soft);max-height:20dvh;overflow:auto"></p><label>Yeni hali<textarea id="fNew" rows="5"></textarea></label><p id="fRef" style="margin:0;font-size:13px;color:var(--soft)">Küçük rakamlar dipnot numarası, yerinde bırak.</p><button class="btn">Kaydet</button></form></dialog>
 <dialog id="dBook" class="mid" aria-labelledby="hBook"><header><h2 id="hBook">Kitap bilgileri</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="bookForm"><label>Ad<input type="text" id="kT"></label><label>Yazar<input type="text" id="kA"></label><label>Raf<input type="text" id="kS" list="shelves" placeholder="Örneğin Warhammer"></label><datalist id="shelves"></datalist><p id="kI" style="margin:0;color:var(--soft);font-size:14px"></p><div class="row"><button class="btn">Kaydet</button><button class="btn o" type="button" id="kDone"></button><button class="btn o" type="button" id="kUp" hidden>Şimdi eşitle</button><button class="btn o" type="button" id="kDel">Kitabı sil</button></div></form></dialog>
 <dialog id="dAdd" class="mid" aria-labelledby="hAdd"><header><h2 id="hAdd">Kitap ekle</h2><button class="ib" data-x aria-label="Kapat"></button></header><div class="in stack2"><button class="btn" id="aFile">Dosya seç (EPUB, PDF, TXT, HTML)</button><form class="stack2" id="pasteForm"><label>Ya da metin yapıştır<textarea id="pX" rows="7" placeholder="Web romanı bölümü, makale, ne istersen"></textarea></label><label>Başlık<input type="text" id="pT"></label><button class="btn o">Metni ekle</button></form></div></dialog>
 <dialog id="dSet" class="mid" aria-labelledby="hSet"><header><h2 id="hSet">Ayarlar</h2><button class="ib" data-x aria-label="Kapat"></button></header><div class="in">

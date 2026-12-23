@@ -19,7 +19,7 @@ async function tx(store, mode, fn) {
 export const T = window.__TAURI__;
 export const invoke = T?.core.invoke;
 const native = T && {
-  get: async (s, k) => { const b = await invoke('db_get', { store: s, key: k }); return b.byteLength ? s === 'file' ? b : JSON.parse(new TextDecoder().decode(b)) : undefined; },
+  get: async (s, k) => { let b = await invoke('db_get', { store: s, key: k }); if (Array.isArray(b)) b = new Uint8Array(b).buffer; return b.byteLength ? s === 'file' ? b : JSON.parse(new TextDecoder().decode(b)) : undefined; },
   all: async s => JSON.parse(new TextDecoder().decode(await invoke('db_all', { store: s }))),
   put: (s, k, v) => invoke('db_put', s === 'file' ? new Uint8Array(v) : new TextEncoder().encode(JSON.stringify(v)), { headers: { store: s, key: k } }),
   del: (s, k) => invoke('db_del', { store: s, key: k }),
@@ -166,6 +166,10 @@ export async function removeBook(id) {
   }
   await drop(id); changed('kitaplar');
 }
+
+const bare = d => ({ ...d, chapters: d.chapters.map(({ x, y, ...c }) => c) }); // arama önbelleği diske yazılmaz
+export const saveBody = (id, d) => local.put('body', id, bare(d));
+export const keepMark = m => { S.marks.set(m.id, m); return local.put('marks', m.id, m); }; // yalnız bu cihazda, eşitlemeyi uyandırmadan
 
 /* --- okuma yeri: cihaza hemen, hesaba en çok 5 saniyede bir --- */
 const wait = {}, sending = {};

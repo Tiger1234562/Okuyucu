@@ -39,6 +39,12 @@ with sync_playwright() as p:
     pc.evaluate("(async()=>{const id=[...OKU.D.S.books.keys()][0];await OKU.T.merge({'2026-12-01_pcpc11':{b:{[id]:[3600,0]},h:{20:3600}}})})()"); tel.evaluate("(async()=>{const id=[...OKU.D.S.books.keys()][0];await OKU.T.merge({'2026-12-01_teltel':{b:{[id]:[1800,0]},h:{23:1800}}})})()")
     for _ in range(2): S(pc); S(tel)
     S(pc); pc.wait_for_timeout(300); q=[x.evaluate("Math.round(OKU.T.ofBook([...OKU.D.S.books.keys()][0]).s/60)") for x in (pc,tel)]; ok('PC ve telefonun süreleri toplandı',q[0]==q[1]>=90,q)
+    # yerinde düzeltme öbür cihaza geçiyor, orada geri alınınca burada da geri alınıyor
+    pc.evaluate("OKU.openBook([...OKU.D.S.books.keys()][0])"); pc.wait_for_timeout(600); pc.evaluate("OKU.jump({c:2,o:4000})"); pc.wait_for_timeout(300); asil=pc.evaluate("OKU.R.d.chapters[2].h")
+    pc.evaluate("(()=>{const t=document.getElementById('flow').textContent,i=t.indexOf('üç kez',4000);OKU.openFix({s:i,e:i+6})})()"); v=pc.input_value('#fNew'); pc.fill('#fNew',v.replace('üç kez','DÖRT kez')); pc.click('#fixForm .btn'); pc.wait_for_timeout(500); yeni=pc.evaluate("OKU.R.d.chapters[2].h"); ok('PC’de düzeltildi','DÖRT kez' in yeni and yeni!=asil)
+    S(pc); tel.evaluate("OKU.openBook([...OKU.D.S.books.keys()][0])"); tel.wait_for_timeout(500); S(tel); tel.wait_for_timeout(700); ok('açık telefonda düzeltme göründü',tel.evaluate("OKU.R.d.chapters[2].h")==yeni)
+    tel.evaluate("OKU.undoFix([...OKU.D.S.marks.values()].find(m=>m.k==='ed').id)"); tel.wait_for_timeout(500); S(tel); S(pc); pc.wait_for_timeout(700); ok('telefonda geri alınca PC aslına döndü',pc.evaluate("OKU.R.d.chapters[2].h")==asil==tel.evaluate("OKU.R.d.chapters[2].h"))
+    for x in (tel,pc): x.evaluate("OKU.jump(%s)"%json.dumps(h)); x.wait_for_timeout(300); x.evaluate("document.getElementById('bBack').click()"); x.wait_for_timeout(200)
     # internetsiz
     tel.wait_for_function("navigator.serviceWorker.controller||navigator.serviceWorker.ready.then(()=>true)"); tel.wait_for_timeout(800); ct.set_offline(True); tel.goto(U+'?x=1'); tel.wait_for_function('window.OKU'); tel.locator('[data-open]').first.click(); tel.wait_for_selector('#read:not([hidden])'); tel.wait_for_timeout(500)
     ok('internetsiz açıldı ve okunuyor',tel.evaluate("OKU.here()")==h and tel.evaluate("document.fonts.check('16px Literata')"),tel.evaluate("OKU.Y.G.state")); tel.evaluate("document.getElementById('bBack').click()")
