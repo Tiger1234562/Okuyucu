@@ -1,0 +1,12 @@
+{
+  "name": "okuyucu-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "prepare-web": "node prepare.mjs",
+    "icons": "tauri icon ../icon-1024.png",
+    "dev": "node prepare.mjs && tauri dev",
+    "build": "node prepare.mjs && tauri build"
+  },
+  "devDependencies": { "@tauri-apps/cli": "^2" }
+}

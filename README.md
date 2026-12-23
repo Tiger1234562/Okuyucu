@@ -1,0 +1,29 @@
+# Okuyucu
+
+Kendi kitapların için e-kitap okuyucu. EPUB, PDF, TXT, MD ve HTML açar; PDF'i akan metne çevirir, dipnotları dokununca gösterir.
+
+| | iPhone | Windows |
+|---|---|---|
+| Yapı | HTML, CSS, JavaScript (PWA) | Rust (Tauri 2), arayüz sistemdeki WebView2'de |
+| Kurulum | GitHub Pages adresini Safari'de aç → Paylaş → **Ana Ekrana Ekle** | Releases → `windows` → `Okuyucu-Setup.exe` |
+| Kitaplar | Telefonda (IndexedDB), internetsiz çalışır | Diskte: `%LOCALAPPDATA%\com.tiger.okuyucu\kitaplik` |
+
+**Eşitleme (isteğe bağlı):** Kaldığın yer ve notlar kendi GitHub hesabındaki gizli bir Gist'te birleşir (Ayarlar). Kitap dosyaları hiçbir yere gönderilmez ve bu depoya konmaz.
+
+## Dosyalar
+
+- `index.html` arayüz, `app.js` kitaplık ve okuma ekranı, `parse.js` dosya çeviricileri, `store.js` saklama, `sync.js` Gist eşitlemesi
+- `sw.js` internetsiz çalışma. Web dosyası değişince `node build.mjs` çalıştır, yoksa telefon yeni sürümü görmez.
+- `desktop/src-tauri/src/library.rs` diskteki kitaplık, `main.rs` pencere, dosya açma, başlık çubuğu
+- `main` dalına her push'ta GitHub Actions Windows kurulumunu derler.
+
+## Geliştirme
+
+```
+python3 -m http.server 8123          # web: http://127.0.0.1:8123
+python3 tests/ekran.py               # telefon + masaüstü ekranları
+python3 tests/esitleme.py            # iki cihaz, internetsiz açılış
+cd desktop && npm ci && npm run dev  # Windows uygulaması
+```
+
+Yazı tipleri SIL OFL (`fonts/LICENSE.txt`), pdf.js Apache 2.0, JSZip MIT.

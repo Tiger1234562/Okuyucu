@@ -1,0 +1,487 @@
+import { parseFile, text, clean, parseHTML, openPDF, esc } from './parse.js';
+import * as D from './store.js';
+import * as Y from './sync.js';
+
+const APP = !!D.T, ART = !APP && !!window.claude?.use; // Windows uygulaması / claude.ai içi; ikisi de değilse web uygulaması (iPhone)
+const $ = id => document.getElementById(id), S = D.S;
+const ls = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } } };
+const ss = { get(k) { try { return sessionStorage.getItem(k); } catch { } }, set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { } } };
+
+/* ---------- Simgeler ---------- */
+const I = {
+  back: 'M15 5l-7 7 7 7', prev: 'M17 6l-6 6 6 6M8 6v12', next: 'M7 6l6 6-6 6M16 6v12', add: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18',
+  toc: 'M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11', find: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20', mark: 'M7 4h10v16l-5-4-5 4z',
+  moon: 'M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4',
+  dots: 'M12 5.5v.01M12 12v.01M12 18.5v.01', del: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13', inst: 'M12 4v10M8 10.5l4 4 4-4M5 19h14', set: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  book: 'M12 6.5C9.5 4.5 6.5 4.3 3.5 5v13c3-.7 6-.5 8.5 1.5 2.5-2 5.5-2.2 8.5-1.5V5c-3-.7-6-.5-8.5 1.5zM12 6.500V19.500', all: 'M5 4h3v16H5zM10.500 4h3v16h-3zM16 5l3-.8 3.200 15-3 .8z', now: 'M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM12 7.500V12l3 2', ok: 'M5 12.500l4.500 4.500L19 7.500', new: 'M12 4l2.300 5.200 5.700.6-4.300 3.800 1.300 5.600L12 16.300 7 19.200l1.300-5.600L4 9.800l5.700-.6z', note: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8.500 9h7M8.500 12.500h4', shelf: 'M4 5h16M4 5v14M20 5v14M4 12h16M4 19h16M8 8.500v3.500M11 7.500v4.500M9 15v4M14 14.500v4.500', list: 'M4 6h16M4 12h16M4 18h16', grid: 'M4.500 4.500h6v6h-6zM13.500 4.500h6v6h-6zM4.500 13.500h6v6h-6zM13.500 13.500h6v6h-6z', left: 'M14.500 5l-7 7 7 7', right: 'M9.500 5l7 7-7 7',
+};
+const ico = (n, fill) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"${fill ? ' style="fill:currentColor"' : n === 'dots' ? ' style="stroke-width:3"' : ''}><path d="${I[n]}"/></svg>`;
+for (const [id, n] of [['bInstall', 'inst'], ['bSet1', 'set'], ['bFull', 'full'], ['eL', 'left'], ['eR', 'right'], ['bBack', 'back'], ['bMark', 'mark'], ['bFind', 'find'], ['bToc', 'toc'], ['bPrevC', 'prev'], ['bNextC', 'next']]) $(id).innerHTML = ico(n);
+$('bAdd').innerHTML = ico('add') + '<span>Kitap ekle</span>'; $('bSet2').innerHTML = ico('set') + 'Ayarlar';
+for (const id of ['bLook1', 'bLook2']) $(id).innerHTML = '<span aria-hidden="true" style="font:700 20px/1 Literata,Georgia,serif">Aa</span>';
+document.querySelectorAll('[data-x]').forEach(b => { b.innerHTML = ico('x'); b.onclick = () => b.closest('dialog').close(); });
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d && d.id !== 'dBusy' && d.matches(':modal')) d.close(); }));
+$('dBusy').addEventListener('cancel', e => e.preventDefault());
+
+/* ---------- Düzen: masaüstü mü, telefon mu ---------- */
+const desk = () => document.body.classList.contains('desk');
+function plan() {
+  const on = innerWidth >= 900 && (APP || matchMedia('(pointer:fine)').matches); if (on === desk() && plan.done) return; plan.done = true;
+  document.body.classList.toggle('desk', on); $('dToc').close(); if (typeof R !== 'undefined' && R.b) { ui(false); if (on && ls.get('ok.panel', innerWidth > 1080)) openToc(0); }
+}
+/* ---------- Görünüm ---------- */
+const THEMES = [ // ad, zemin, yazı, vurgu, gece mi
+  ['Açık gri', '#c6c5c1', '#1c1c1b', '#8c2318'], ['Gri', '#9b9a97', '#0e0e0e', '#6d130b'], ['Krem', '#ece0c8', '#382e22', '#9a3412'], ['Beyaz', '#ffffff', '#1b1b1b', '#a82a1c'],
+  ['Koyu gri', '#2a2b2d', '#c6c4bf', '#e58a72', 1], ['Sepya gece', '#2b241c', '#cfbd9f', '#e09a5b', 1], ['Lacivert', '#1c2530', '#bcc7d2', '#e8a07a', 1], ['Siyah', '#000000', '#a3a19d', '#d9775f', 1]];
+const FONTS = [['Literata', "Literata,Georgia,serif"], ['Merriweather', "Merriweather,Georgia,serif"], ['Open Sans', "'Open Sans',system-ui,sans-serif"], ['Atkinson', "'Atkinson Hyperlegible Next',system-ui,sans-serif"]];
+const phone = () => innerWidth < 760;
+const DEF = () => ({ t: matchMedia('(prefers-color-scheme:dark)').matches ? 4 : 0, day: 0, night: 4, bg: '#9b9a97', ink: '#0e0e0e', font: 0, size: phone() ? 19 : 20, line: 1.6, wide: phone() ? 88 : 84, para: 0, al: 0, mode: 'page', dim: 0, warm: 0 });
+let V = { ...DEF(), ...ls.get('ok.look', {}) };
+const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const theme = () => { if (V.t >= 0) { const [, bg, ink, acc, night] = THEMES[V.t]; return { bg, ink, acc, night: !!night }; } const night = lum(V.bg) < lum(V.ink); return { bg: V.bg, ink: V.ink, acc: night ? '#e58a72' : '#7d1a10', night }; };
+
+function look(keep = true) {
+  const t = theme(), r = document.documentElement.style;
+  r.setProperty('--bg', t.bg); r.setProperty('--ink', t.ink); r.setProperty('--acc', t.acc); r.colorScheme = t.night ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]').content = t.bg;
+  if (APP) { const c = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), a = c(t.bg), b = c(t.ink), key = t.bg + t.ink; if (look.bar !== key) { look.bar = key; D.invoke('titlebar', { bg: a.map((v, i) => Math.round(v * .93 + b[i] * .07)), ink: b, night: t.night }); } }
+  r.setProperty('--rf', FONTS[V.font][1]); r.setProperty('--rs', V.size + 'px'); r.setProperty('--rl', V.line); r.setProperty('--ra', V.al ? 'justify' : 'start');
+  r.setProperty('--pi', V.para ? '0' : '1.3em'); r.setProperty('--pg', V.para ? '.85em' : '0'); r.setProperty('--pbg', t.bg);
+  $('dim').style.opacity = V.dim / 100; $('warm').style.opacity = V.warm / 100;
+  $('read').classList.toggle('night', t.night); $('read').classList.toggle('scroll', V.mode === 'scroll'); $('read').classList.toggle('orig', V.mode === 'orig');
+  $('bNight1').innerHTML = ico(t.night ? 'sun' : 'moon');
+  [...$('themes').children].forEach((b, i) => b.setAttribute('aria-pressed', i === V.t));
+  $('cBg').value = t.bg; $('cInk').value = t.ink; const k = ratio(t.bg, t.ink);
+  $('ratio').textContent = k < 4.5 ? `Kontrast ${k.toFixed(1)}. Yazı zemine karışıyor, uzun okumada gözü yorar.` : k > 15 ? `Kontrast ${k.toFixed(1)}. Çok sert, parlama yapabilir.` : `Kontrast ${k.toFixed(1)}. Rahat okunur.`;
+  const press = (box, i) => [...box.children].forEach((b, j) => b.setAttribute('aria-pressed', i === j));
+  press($('fonts'), V.font); press($('paras'), V.para); press($('aligns'), V.al); press($('modes'), ['page', 'scroll', 'orig'].indexOf(V.mode));
+  for (const [id, k2, f] of RANGES) { const e = $(id); e.value = V[k2]; e.style.setProperty('--f', (e.value - e.min) / (e.max - e.min) * 100 + '%'); e.closest('.f').querySelector('output').textContent = f(V[k2]); }
+  ls.set('ok.look', V);
+  if (R.b && keep) R.orig() ? drawPages() : layout();
+}
+const RANGES = [['rSize', 'size', v => v + ' px'], ['rLine', 'line', v => (+v).toFixed(2)], ['rWide', 'wide', v => '%' + v], ['rDim', 'dim', v => '%' + v], ['rWarm', 'warm', v => '%' + v]];
+$('themes').innerHTML = THEMES.map(([n, bg, ink]) => `<button style="background:${bg};color:${ink}">${n}</button>`).join('');
+[...$('themes').children].forEach((b, i) => b.onclick = () => setTheme(i));
+function setTheme(i) { V.t = i; if (i >= 0) V[THEMES[i][4] ? 'night' : 'day'] = i; look(false); if (R.b && R.orig()) drawPages(); }
+const flip = () => setTheme(theme().night ? V.day : V.night);
+for (const [id, k] of [['cBg', 'bg'], ['cInk', 'ink']]) $(id).oninput = e => { const t = theme(); if (V.t >= 0) { V.bg = t.bg; V.ink = t.ink; V.t = -1; } V[k] = e.target.value; look(false); };
+const seg = (box, names, fn, style) => { $(box).innerHTML = names.map((n, i) => `<button${style ? ` style="font-family:${esc(style(i))}"` : ''}>${n}</button>`).join('');[...$(box).children].forEach((b, i) => b.onclick = () => fn(i)); };
+seg('fonts', FONTS.map(f => f[0]), i => { V.font = i; look(); }, i => FONTS[i][1]);
+seg('paras', ['Girintili', 'Boşluklu'], i => { V.para = i; look(); });
+seg('aligns', ['Soldan', 'İki yana'], i => { V.al = i; look(); });
+seg('modes', ['Sayfa çevir', 'Kaydır', 'Özgün PDF'], i => setMode(['page', 'scroll', 'orig'][i]));
+let lookT; for (const [id, k] of RANGES) $(id).oninput = e => { V[k] = +e.target.value; clearTimeout(lookT); look(false); if (/size|line|wide/.test(k)) lookT = setTimeout(() => look(), 60); };
+$('bReset').onclick = () => { const o = V; V = { ...DEF(), mode: o.mode }; look(); };
+$('bNight1').onclick = flip;
+const openLook = () => { const d = $('dLook'); if (d.open) return d.close(); $('dNote').close(); d.show(); };
+$('bLook1').onclick = $('bLook2').onclick = openLook;
+function setMode(m) {
+  if (m === 'orig' && R.b?.kind !== 'pdf') { toast(R.b ? 'Özgün sayfa görünümü yalnız PDF kitaplarda var.' : 'Önce bir PDF aç.'); return; }
+  const pos = R.b && here(); V.mode = m; look(false); if (R.b) show(pos);
+}
+
+/* ---------- Bildirim ---------- */
+let toastT;
+function toast(msg, act, fn, ms = 4500) {
+  const t = $('toast'); t.textContent = ''; t.append(Object.assign(document.createElement('span'), { textContent: msg }));
+  if (act) t.append(Object.assign(document.createElement('button'), { textContent: act, onclick: () => { t.hidden = true; fn(); } }));
+  t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, act ? 9000 : ms);
+}
+
+/* ---------- Kitaplık ---------- */
+const CLOTH = ['#6e2d27', '#2c4f5c', '#4b4a2c', '#5a3a57', '#7a5424', '#30513e', '#3a3f5e', '#5b463a'];
+const hash = s => [...s].reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7);
+const cover = b => /^data:image\/(jpeg|png|webp);base64,/.test(b.cover || '') ? `<img src="${esc(b.cover)}" alt="" loading="lazy">` : `<span class="g" style="background:${CLOTH[hash(b.title) % CLOTH.length]}"><b>${esc(b.title)}</b><span>${esc(b.author)}</span></span>`;
+const pct = b => { const p = D.posOf(b)?.p || 0; return p > .995 ? 100 : Math.floor(p * 100); };
+const lastAt = b => D.posOf(b)?.at || b.added || 0;
+const NAV = [['all', 'Tüm kitaplar', 'all'], ['now', 'Okunuyor', 'now'], ['new', 'Başlanmadı', 'new'], ['ok', 'Bitenler', 'ok'], ['note', 'Notlarım', 'note']];
+let sec = 'all', q = '', by = ls.get('ok.sort', 'at'), list = ls.get('ok.list', false);
+const inSec = (b, s) => s === 'all' || (s === 'now' ? pct(b) > 0 && pct(b) < 100 : s === 'new' ? !pct(b) : s === 'ok' ? pct(b) === 100 : s === 'r:' + b.shelf);
+const when = t => { if (!t) return ''; const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return d <= 0 ? 'Bugün' : d === 1 ? 'Dün' : d < 7 ? d + ' gün önce' : new Date(t).toLocaleDateString('tr', { day: 'numeric', month: 'short', year: d > 300 ? 'numeric' : undefined }); };
+function shelf() {
+  const all = [...S.books.values()].sort((a, b) => lastAt(b) - lastAt(a)), cur = all[0], shelves = [...new Set(all.map(b => b.shelf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr')), nn = [...S.marks.values()].filter(m => S.books.has(m.b)).length;
+  if (sec.startsWith('r:') && !shelves.includes(sec.slice(2))) sec = 'all';
+  const item = (k, t, i, n) => `<button data-s="${esc(k)}"${k === sec ? ' aria-current="page"' : ''}>${ico(i)}<span>${esc(t)}</span><small>${n || ''}</small></button>`;
+  const html = NAV.map(([k, t, i]) => item(k, t, i, k === 'note' ? nn : all.filter(b => inSec(b, k)).length)).join('') + (shelves.length ? '<b>Raflar</b>' : '') + shelves.map(x => item('r:' + x, x, 'shelf', all.filter(b => b.shelf === x).length)).join('');
+  if (shelf.nav !== html) $('nav').innerHTML = shelf.nav = html; $('nav').hidden = !cur; $('bar').classList.toggle('bos', !cur);
+  $('sec').textContent = sec.startsWith('r:') ? sec.slice(2) : NAV.find(n => n[0] === sec)[1];
+  const notes = sec === 'note' && cur; $('empty').hidden = !!cur; $('notes').hidden = !notes; $('shelf').hidden = !cur || notes; $('now').hidden = !cur || sec !== 'all' || !!q;
+  $('bView').innerHTML = ico(list ? 'grid' : 'list'); $('bView').title = list ? 'Kapaklarla göster' : 'Liste olarak göster'; $('bView').setAttribute('aria-label', $('bView').title);
+  $('others').innerHTML = Y.G.others.length ? '<b>Öbür cihazında olup burada olmayanlar</b>' + Y.G.others.map(o => `<p>${esc(o.t)}${o.p ? `, %${Math.floor(o.p * 100)}` : ''}</p>`).join('') + '<p>Aynı dosyayı buraya da eklersen kaldığın yerden açılır.</p>' : '';
+  if (!cur) return; if (notes) return allNotes();
+  $('now').innerHTML = `<div><button class="cov" data-open="${esc(cur.id)}" aria-label="${esc(cur.title)} kitabını aç">${cover(cur)}</button><div><h2>${esc(cur.title)}</h2><p>${esc(cur.author || KIND[cur.kind] || '')}</p><div class="bar"><i style="width:${pct(cur)}%"></i></div><p>%${pct(cur)}${cur.n ? `, kalan yaklaşık ${dur(cur.n * (1 - (D.posOf(cur)?.p || 0)))}` : ''}</p><button class="btn" data-open="${esc(cur.id)}">${pct(cur) ? 'Devam et' : 'Okumaya başla'}</button></div></div>`;
+  $('find').hidden = all.length < 5 && !q; const lq = q.toLocaleLowerCase('tr');
+  const l = all.filter(b => inSec(b, sec) && (!lq || (b.title + ' ' + b.author).toLocaleLowerCase('tr').includes(lq)));
+  if (by === 'title') l.sort((a, b) => a.title.localeCompare(b.title, 'tr')); if (by === 'added') l.sort((a, b) => b.added - a.added);
+  $('grid').className = list && desk() ? 'list' : '';
+  $('grid').innerHTML = l.map(b => `<div class="bk"><button class="cov" data-open="${esc(b.id)}" aria-label="${esc(b.title)} kitabını aç">${cover(b)}</button><h3>${esc(b.title)}<small>${esc([b.author, KIND[b.kind], when(D.posOf(b)?.at)].filter(Boolean).join(', '))}</small></h3><p>${pct(b) ? (pct(b) === 100 ? 'Bitti' : '%' + pct(b)) : 'Yeni'}${b.err ? ', eşitlenmedi' : ''}</p><button class="ib" data-more="${esc(b.id)}" aria-label="${esc(b.title)} seçenekleri">${ico('dots')}</button></div>`).join('') || `<p class="none">${q ? 'Bu aramaya uyan kitap yok.' : 'Burada henüz kitap yok.'}</p>`;
+  $('sync').textContent = ART ? { 'yerel': 'Kitaplar yalnız bu cihazda saklanıyor.', 'bağlanıyor': 'Eşitleniyor…', 'eşit': 'Kitapların, yerin ve notların öbür cihazlarınla eşit.', 'kesildi': 'Şu an eşitlenemiyor. Okumaya devam edebilirsin, bağlantı gelince gönderilir.' }[S.state] : gistText(true);
+}
+function allNotes() {
+  const by = {}; for (const m of S.marks.values()) if (S.books.has(m.b)) (by[m.b] ||= []).push(m);
+  $('notes').innerHTML = Object.entries(by).map(([id, ms]) => `<h3>${esc(S.books.get(id).title)}</h3>` + ms.sort((a, b) => a.c - b.c || a.s - b.s).map(m => `<button class="li" style="--m:${COL[m.k] || 'var(--acc)'}" data-note="${esc(m.id)}">${esc(m.t.slice(0, 400))}${m.n ? `<small><b>Not:</b> ${esc(m.n)}</small>` : ''}<small>${esc([m.k === 'bm' ? 'Yer imi' : '', m.ct, m.sp && 's. ' + m.sp].filter(Boolean).join(', '))}</small></button>`).join('')).join('') || '<p class="none">Henüz not yok. Okurken bir cümle seçip renk ver, burada toplanır.</p>';
+}
+$('nav').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; sec = b.dataset.s; shelf(); $('body').scrollTop = 0; $('nav').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); };
+$('notes').onclick = async e => { const b = e.target.closest('[data-note]'), m = b && S.marks.get(b.dataset.note); if (!m) return; await openBook(m.b); jump({ c: m.c, o: m.s }); };
+$('bView').onclick = () => { list = !list; ls.set('ok.list', list); shelf(); };
+for (const id of ['q', 'q2']) $(id).oninput = e => { q = e.target.value.trim(); if (sec === 'note') sec = 'all'; shelf(); };
+for (const id of ['sort', 'sort2']) { $(id).value = by; $(id).onchange = e => { by = e.target.value; ls.set('ok.sort', by); $('sort').value = $('sort2').value = by; shelf(); }; }
+const KIND = { pdf: 'PDF', epub: 'EPUB', txt: 'Metin', html: 'HTML' };
+const dur = ch => { const m = Math.max(1, Math.round(ch / 1150)); return m < 60 ? m + ' dk' : `${Math.floor(m / 60)} sa ${m % 60} dk`; };
+$('lib').addEventListener('click', e => { const o = e.target.closest('[data-open]'), m = e.target.closest('[data-more]'); if (o) openBook(o.dataset.open); if (m) details(m.dataset.more); });
+
+let edit;
+function details(id) {
+  const b = edit = S.books.get(id); $('kT').value = b.title; $('kA').value = b.author || ''; $('kS').value = b.shelf || ''; $('shelves').innerHTML = [...new Set([...S.books.values()].map(x => x.shelf).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('');
+  $('kI').textContent = `${KIND[b.kind] || ''}${b.pages ? ', ' + b.pages + ' sayfa' : ''}${b.n ? ', okuması yaklaşık ' + dur(b.n) : ''}. ` + (ART ? b.synced ? 'Öbür cihazlarında da açılır.' : b.err || (S.assets ? 'Henüz eşitlenmedi.' : 'Yalnız bu cihazda.') : 'Dosyası bu cihazda duruyor.');
+  $('kUp').hidden = b.synced || !S.assets || b.demo; const k = $('kDel'); k.textContent = 'Kitabı sil'; k.className = 'btn o'; $('dBook').showModal();
+}
+$('bookForm').onsubmit = async e => { e.preventDefault(); edit.title = $('kT').value.trim() || edit.title; edit.author = $('kA').value.trim(); edit.shelf = $('kS').value.trim().slice(0, 60); $('dBook').close(); await D.saveMeta(edit).catch(() => toast('Ad bu cihazda değişti ama eşitlenemedi.')); };
+$('kUp').onclick = async () => { $('dBook').close(); toast('Eşitleniyor…'); await D.upload(edit.id).then(() => toast('Eşitlendi.'), er => toast(er.message || 'Eşitlenemedi.')); };
+$('kDel').onclick = async e => {
+  const k = e.currentTarget; if (!k.classList.contains('r')) { k.className = 'btn r'; k.textContent = edit.synced ? 'Evet, her cihazdan sil' : Y.G.on ? 'Evet, bu cihazdan sil' : 'Evet, notlarıyla sil'; return; }
+  $('dBook').close(); await D.removeBook(edit.id).then(() => toast('Kitap silindi.'), () => toast('Silinemedi. Bağlantını kontrol edip yeniden dene.'));
+};
+
+/* ---------- Kitap ekleme ---------- */
+const pick = () => $('file').click();
+$('bAdd').onclick = $('ePaste').onclick = () => $('dAdd').showModal(); $('eAdd').onclick = pick; $('aFile').onclick = () => { $('dAdd').close(); pick(); };
+$('file').onchange = e => { add([...e.target.files]); e.target.value = ''; };
+const say = (msg, p) => { $('dBusy').querySelector('p').textContent = msg; if (p != null) $('dBusy').querySelector('i').style.width = p * 100 + '%'; };
+const digest = async buf => { try { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join(''); } catch { return Date.now().toString(36); } };
+async function add(files) {
+  let last, bad = []; if (!files.length) return;
+  for (const f of files) {
+    $('hBusy').textContent = files.length > 1 ? `Hazırlanıyor: ${f.name}` : 'Kitap hazırlanıyor'; say('Dosya okunuyor', 0); if (!$('dBusy').open) $('dBusy').showModal();
+    try {
+      const buf = await f.arrayBuffer(), id = await digest(buf);
+      if (S.books.has(id)) { last = S.books.get(id); if (files.length === 1) toast('Bu kitap zaten kitaplığında.'); continue; }
+      const book = await parseFile(f.name, buf, say); say('Kaydediliyor', 1);
+      last = await D.addBook(id, book, book.kind === 'pdf' ? buf : null);
+    } catch (er) { console.warn(er); bad.push(files.length > 1 ? `${f.name}: ${er.message}` : er.message); }
+  }
+  $('dBusy').close();
+  if (bad.length) toast(bad.join(' '), null, null, 9000);
+  if (files.length === 1 && last) openBook(last.id);
+}
+$('pasteForm').onsubmit = async e => {
+  e.preventDefault(); const t = $('pX').value; if (!t.trim()) return;
+  try {
+    const name = $('pT').value.trim() || t.trim().split('\n')[0].slice(0, 70), book = text(t, name); book.kind = 'txt'; if (!book.toc.length) book.toc = [{ t: name, c: 0, d: 0 }];
+    const id = await digest(new TextEncoder().encode(name + t)); $('dAdd').close(); $('pX').value = $('pT').value = ''; ss.set('ok.draft', null);
+    if (!S.books.has(id)) await D.addBook(id, book); openBook(id);
+  } catch (er) { toast(er.message); }
+};
+$('pX').value = ss.get('ok.draft') || ''; $('pX').addEventListener('input', () => ss.set('ok.draft', $('pX').value));
+let dragN = 0;
+addEventListener('dragenter', e => { if ([...e.dataTransfer?.types || []].includes('Files')) { dragN++; $('drop').hidden = false; } });
+addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('drop').hidden = true; } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('drop').hidden = true; add([...e.dataTransfer.files]); });
+
+const DEMO = {
+  title: 'Okuyucu nasıl kullanılır', author: 'Kısa rehber', kind: 'txt', demo: true, imgs: {}, notes: { a: '<p>İşte böyle. Boş bir yere dokununca kapanır, okuduğun yer kaymaz.</p>' }, chapters: [
+    { t: 'Sayfalar arasında', h: '<h2>Sayfalar arasında</h2><p>Ekranın sağına dokun, sonraki sayfaya geçersin. Soluna dokunursan geri dönersin. Parmağını kaydırmak da olur, bilgisayarda ok tuşları ve boşluk tuşu aynı işi yapar.</p><p>Ortaya dokununca üstte ve altta düğmeler çıkar. Alttaki çubukla kitabın istediğin yerine atlarsın, <strong>Sayfaya git</strong> ile de PDF’in kendi sayfa numarasına.</p><p>Bir kelimenin yanında küçük bir numara görürsen ona dokun<a data-n="a">1</a>, dipnot altta açılır.</p>' },
+    { t: 'Gözünü yormadan', h: '<h2>Gözünü yormadan</h2><p><strong>Aa</strong> düğmesinde sekiz hazır tema var. Hiçbiri olmazsa zemin ve yazı rengini kendin seç. Altındaki satır, seçtiğin renklerin rahat okunup okunmadığını söyler.</p><p>Yazı tipi, boyutu, satır aralığı ve satır genişliği de orada. Gece okuyorsan ekranı karart ya da sıcak ışığı aç.</p><p>Bu ayarlar cihaza özeldir: Telefonda büyük, bilgisayarda küçük yazı kullanabilirsin.</p>' },
+    { t: 'Altını çizmek', h: '<h2>Altını çizmek</h2><p>Bir cümleyi seç. Açılan çubuktan renk ver, not yaz, kopyala ya da çevir. Hepsi listenin <strong>Notlarım</strong> bölümünde toplanır.</p><p>Büyüteç bütün kitapta arar. Yer imi düğmesi bulunduğun sayfayı işaretler.</p>' }]
+};
+DEMO.chapters.forEach((c, i) => c.n = parseHTML(c.h).textContent.length); DEMO.toc = DEMO.chapters.map((c, i) => ({ t: c.t, c: i, d: 0 }));
+$('eDemo').onclick = async () => { await D.addBook('rehber', structuredClone(DEMO)); openBook('rehber'); };
+
+/* ---------- Okuma ---------- */
+const view = $('view'), flow = $('flow'), pagesEl = $('pages');
+const stageW = () => $('stage').clientWidth;
+const R = { b: null, d: null, c: 0, pg: 0, pages: 1, adv: 1, nodes: [], len: 0, orig: () => V.mode === 'orig' && R.b?.kind === 'pdf' };
+const marksOf = b => [...S.marks.values()].filter(m => m.b === b.id).sort((x, y) => x.c - y.c || x.s - y.s);
+
+async function openBook(id) {
+  const b = S.books.get(id); if (!b) return;
+  try {
+    const t = setTimeout(() => { if ($('dBusy').open) return; $('hBusy').textContent = 'Kitap açılıyor'; say('İndiriliyor', .4); $('dBusy').showModal(); }, 500);
+    if (S.books.get(id).pos !== D.posOf(b)) b.pos = D.posOf(b); let d; try { d = await D.body(id); } finally { clearTimeout(t); $('dBusy').close(); }
+    R.b = b; R.d = d; R.pdf = null; R.mine = null; unsent = false; R.sum = [0]; for (const c of d.chapters) R.sum.push(R.sum.at(-1) + c.n); R.all = R.sum.at(-1) || 1;
+    $('read').hidden = false; $('lib').inert = true; $('tT').textContent = b.title; ss.set('ok.open', id); if (APP) D.invoke('set_title', { title: b.title });
+    if (V.mode === 'orig' && b.kind !== 'pdf') V.mode = 'page'; if (b.scan) V.mode = 'orig';
+    look(false); if (desk() && ls.get('ok.panel', innerWidth > 1080)) openToc(0); const p = D.posOf(b) || { c: 0, o: 0 }; R.seen = p.at || 0;
+    await show({ c: Math.min(p.c, d.chapters.length - 1), o: p.o, pg: p.pg });
+    R.mine = posKey(here()); if (!p.at) D.savePos(b, { ...here(), p: prog() });
+    ui(false); view.focus({ preventScroll: true });
+    if (!ls.get('ok.hint')) { ls.set('ok.hint', 1); toast(desk() ? 'Ok tuşları ya da tekerlek sayfa çevirir. F11 tam ekran yapar.' : V.mode === 'page' ? 'Kenarlara dokun: sayfa çevir. Ortaya dokun: menü.' : 'Ortaya dokun: menü.', null, null, 6500); }
+  } catch (er) { console.warn(er); close(); toast(er.message || 'Kitap açılamadı.'); }
+}
+function close() { if (R.b && R.d) store(true); R.b = R.d = null; full(false); if (APP) D.invoke('set_title', { title: 'Okuyucu' }); $('dToc').close(); pdfOff(); $('read').hidden = true; $('lib').inert = false; $('sel').hidden = true; $('dLook').close(); $('dNote').close(); flow.textContent = ''; ss.set('ok.open', null); shelf(); }
+$('bBack').onclick = close;
+async function full(on) { // odak modu: yalnız metin
+  const now = $('read').classList.contains('focus'), to = on ?? !now; if (to === now) return; $('read').classList.toggle('focus', to); $('dLook').close();
+  if (APP) await D.invoke('fullscreen', { on: to }); else if (to) await document.documentElement.requestFullscreen?.().catch(() => { }); else if (document.fullscreenElement) await document.exitFullscreen().catch(() => { });
+}
+$('bFull').onclick = () => full(); document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !APP) full(false); });
+$('eL').onclick = e => { e.stopPropagation(); turn(-1); }; $('eR').onclick = e => { e.stopPropagation(); turn(1); };
+const ui = on => { if (desk()) { $('read').classList.remove('ui'); return; } $('read').classList.toggle('ui', on ?? !$('read').classList.contains('ui')); if (!$('read').classList.contains('ui')) $('dLook').close(); };
+
+async function show(pos) { // pos: {c, o}
+  if (R.orig()) { $('box').style.width = '100%'; view.hidden = true; pagesEl.hidden = false; await origOpen(pos.pg || pageAt(pos.c, pos.o)); return; }
+  pdfOff(); view.hidden = false; pagesEl.hidden = true; chapter(pos.c, pos.o);
+}
+function chapter(c, o = 0, end) {
+  R.c = c; const ch = R.d.chapters[c], frag = clean(parseHTML(ch.h));
+  for (const i of frag.querySelectorAll('img')) { const u = R.d.imgs[i.dataset.i]; if (/^data:image\//.test(u || '')) { i.src = u; i.alt = ''; i.onload = () => relay(); } else i.remove(); }
+  flow.textContent = ''; flow.append(frag); paint(); if (V.mode === 'scroll') flow.append(nextBox());
+  $('dNote').close(); layout(end ? R.len : o, end); 
+}
+let relayT; const relay = () => { clearTimeout(relayT); relayT = setTimeout(() => R.b && !R.orig() && layout(), 80); };
+function index() { R.nodes = []; let n = 0; const w = document.createTreeWalker(flow, NodeFilter.SHOW_TEXT, x => x.parentElement.closest('#next') ? 2 : 1); while (w.nextNode()) { R.nodes.push([n, w.currentNode]); n += w.currentNode.length; } R.len = n; }
+const nodeAt = o => { let a = 0, z = R.nodes.length - 1; while (a < z) { const m = (a + z + 1) >> 1; R.nodes[m][0] <= o ? a = m : z = m - 1; } return R.nodes[a]; };
+function range(s, e) { const r = document.createRange(), a = nodeAt(Math.min(s, R.len)), z = nodeAt(Math.max(s, e - 1)); if (!a) return null; r.setStart(a[1], Math.min(s - a[0], a[1].length)); r.setEnd(z[1], Math.min(Math.max(e - z[0], 0), z[1].length)); return r; }
+function rectAt(o) { for (let i = o; i < Math.min(R.len, o + 400); i++) { const [n, t] = nodeAt(i), r = document.createRange(); r.setStart(t, i - n); r.setEnd(t, Math.min(t.length, i - n + 1)); const q = r.getClientRects()[0]; if (q && (q.width || q.height)) return q; } return null; }
+
+function layout(o, end) {
+  if (!R.b || R.orig()) return; const keep = o ?? R.off ?? 0;
+  const W0 = stageW(), wide = Math.min(W0 * V.wide / 100, W0 - (desk() ? 128 : 28));
+  if (V.mode === 'scroll') {
+    $('box').style.width = '100%'; flow.style.cssText = `width:${Math.min(wide, V.size * 38)}px`; flow.style.setProperty('--vh', view.clientHeight + 'px'); index();
+    const r = keep > 0 && rectAt(Math.min(keep, R.len - 1)); view.scrollTop = end ? view.scrollHeight : r ? view.scrollTop + r.top - view.getBoundingClientRect().top - 60 : 0;
+    R.off = keep; tick(); return;
+  }
+  const two = W0 >= 860 && wide > V.size * 39, gap = two ? 72 : 48, W = Math.floor(Math.min(wide, two ? V.size * 78 : V.size * 36) / 2) * 2;
+  $('box').style.width = W + 'px'; const cw = two ? (W - gap) / 2 : W;
+  flow.style.cssText = `column-width:${cw}px;column-gap:${gap}px`; flow.style.setProperty('--vh', view.clientHeight + 'px');
+  R.adv = W + gap; index();
+  view.scrollLeft = 0; const last = flow.scrollWidth; R.pages = Math.max(1, Math.ceil((last - 2) / R.adv));
+  const pad = document.createElement('i'); pad.style.cssText = `position:absolute;top:0;height:1px;width:1px;left:${R.pages * R.adv - gap - 1}px`; flow.append(pad);
+  const r = keep > 0 && rectAt(Math.min(keep, R.len - 1));
+  go(end ? R.pages - 1 : r ? Math.floor((r.left - view.getBoundingClientRect().left + 1) / R.adv) : 0, false, keep);
+}
+let anim;
+function go(p, smooth, keep) {
+  p = Math.max(0, Math.min(R.pages - 1, p)); R.pg = p; const to = p * R.adv, from = view.scrollLeft; cancelAnimationFrame(anim);
+  if (smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches) { const t0 = performance.now(); const f = t => { const k = Math.min(1, (t - t0) / 190), e = 1 - (1 - k) ** 3; view.scrollLeft = from + (to - from) * e; if (k < 1) anim = requestAnimationFrame(f); }; anim = requestAnimationFrame(f); }
+  else view.scrollLeft = to;
+  R.off = keep ?? firstOn(p, to - from); tick();
+}
+function firstOn(p, delta = 0) { // sayfanın ilk karakteri (ikili arama)
+  if (!p || !R.len) return 0; const x0 = view.getBoundingClientRect().left; let a = 0, z = R.len - 1; const sl = view.scrollLeft;
+  while (a < z) { const m = (a + z) >> 1, r = rectAt(m); r && Math.floor((r.left - x0 + sl + 1) / R.adv) < p ? a = m + 1 : z = m; } return a;
+}
+const firstY = () => { const y0 = view.getBoundingClientRect().top + 56; let a = 0, z = Math.max(0, R.len - 1); while (a < z) { const m = (a + z) >> 1, r = rectAt(m); r && r.bottom < y0 ? a = m + 1 : z = m; } return a; };
+const here = () => R.orig() ? { ...offOf(R.op || 1), pg: R.op } : { c: R.c, o: R.off || 0 };
+const pageAt = (c, o) => { const P = R.d.pages; if (!P?.length) return 0; let a = 0, z = P.length - 1; while (a < z) { const m = (a + z + 1) >> 1; P[m][0] < c || (P[m][0] === c && P[m][1] <= o) ? a = m : z = m - 1; } return a + 1; };
+const offOf = pg => { const p = R.d.pages?.[pg - 1]; return p ? { c: p[0], o: p[1] } : { c: 0, o: 0 }; };
+
+function turn(d) {
+  $('sel').hidden = true; $('dNote').close();
+  if (R.orig()) { pagesEl.scrollBy({ top: d * pagesEl.clientHeight * .9, behavior: 'smooth' }); return; }
+  if (V.mode === 'scroll') { const m = view.scrollHeight - view.clientHeight - 4; if (d > 0 && view.scrollTop >= m) jumpC(1); else if (d < 0 && view.scrollTop <= 4) R.c && chapter(R.c - 1, 0, true); else view.scrollBy({ top: d * view.clientHeight * .88, behavior: 'smooth' }); return; }
+  const p = R.pg + d;
+  if (p < 0) { if (R.c) chapter(R.c - 1, 0, true); } else if (p >= R.pages) { if (R.c < R.d.chapters.length - 1) chapter(R.c + 1); else { toast('Kitabın sonu.'); ui(true); } } else go(p, true);
+}
+function jumpC(d) { if (R.orig()) { const c = offOf(R.op).c + d, k = (R.d.pages || []).findIndex(p => p[0] === c); if (k >= 0) origGo(k + 1); return; } const c = R.c + d; if (c >= 0 && c < R.d.chapters.length) chapter(c); }
+$('bPrevC').onclick = () => jumpC(-1); $('bNextC').onclick = () => jumpC(1);
+function nextBox() { const n = document.createElement('div'); n.id = 'next'; const c = R.d.chapters[R.c + 1]; if (R.c) n.append(Object.assign(document.createElement('button'), { className: 'btn o', textContent: 'Önceki bölüm', onclick: () => jumpC(-1) })); if (c) n.append(Object.assign(document.createElement('button'), { className: 'btn', textContent: 'Sonraki bölüm', onclick: () => jumpC(1) })); return n; }
+
+const prog = () => { const p = here(); if (R.orig()) return R.b.pages > 1 ? (R.op - 1) / (R.b.pages - 1) : 1; if (R.c === R.d.chapters.length - 1 && (V.mode === 'scroll' ? view.scrollTop + view.clientHeight > view.scrollHeight - 8 : R.pg === R.pages - 1)) return 1; return Math.min(1, (R.sum[p.c] + p.o) / R.all); };
+function tick() { // alt bilgi, çubuk, kayıt
+  if (!R.b) return; const p = here(), k = prog(), ch = R.d.chapters[p.c], pg = R.orig() ? R.op : pageAt(p.c, p.o);
+  const f = $('foot').children; f[0].textContent = ch.t; f[1].textContent = (pg ? `s. ${pg}  ·  ` : '') + `%${Math.floor(k * 100)}`;
+  $('tC').textContent = ch.t; const s = $('seek'); if (document.activeElement !== s || !s.matches(':active')) s.value = k * 1000; s.style.setProperty('--f', s.value / 10 + '%');
+  $('bGo').textContent = pg ? `Sayfa ${pg} / ${R.b.pages}` : `Bölümde ${R.pg + 1} / ${R.pages}`;
+  $('zL').textContent = R.b.scan ? '' : `Bölümün bitmesine ${dur(Math.max(0, ch.n - p.o))}`;
+  const on = marksOf(R.b).some(m => m.k === 'bm' && onPage(m)); $('bMark').innerHTML = ico('mark', on); $('bMark').setAttribute('aria-pressed', on);
+  if (desk() && $('dToc').open && tabNow === 0 && tick.c !== p.c) openToc(0); tick.c = p.c;
+  store();
+}
+let unsent = false;
+const posKey = p => p.c + '.' + p.o + '.' + (p.pg || '');
+function store(now) { // yalnız okur burada ilerlediyse yaz: açık duran pencere öbür cihazdaki daha yeni yeri ezmesin
+  if (!R.b || R.mine == null) return; const p = here(), k = posKey(p);
+  if (k === R.mine) { if (now && unsent) { unsent = false; const o = R.b.pos; if (o && posKey(o) === k) D.savePos(R.b, { c: o.c, o: o.o, p: o.p, ...(o.pg && { pg: o.pg }) }, true); } return; }
+  R.mine = k; unsent = !now; R.seen = Date.now(); D.savePos(R.b, { ...p, p: prog() }, now);
+}
+addEventListener('visibilitychange', () => { if (document.hidden && R.b) store(true); }); addEventListener('pagehide', () => R.b && store(true));
+$('seek').oninput = e => { e.target.style.setProperty('--f', e.target.value / 10 + '%'); clearTimeout(R.sk); R.sk = setTimeout(() => { const k = e.target.value / 1000; if (R.orig()) return origGo(1 + Math.round(k * (R.b.pages - 1))); const t = k * R.all; let c = R.sum.findIndex(s => s > t) - 1; if (c < 0) c = R.d.chapters.length - 1; const o = Math.round(t - R.sum[c]); c === R.c ? layout(o) : chapter(c, o); }, 90); };
+let scT; view.addEventListener('scroll', () => { if (!R.b || R.orig()) return; clearTimeout(scT); if (V.mode === 'page') { scT = setTimeout(() => { if (!picked() && Math.abs(view.scrollLeft - R.pg * R.adv) > 1) view.scrollLeft = R.pg * R.adv; }, 260); return; } scT = setTimeout(() => { R.off = firstY(); tick(); }, 140); }, { passive: true });
+
+/* Sayfaya git */
+$('bGo').onclick = () => { const n = R.b.pages && R.d.pages?.length || R.b.pages; $('goL').textContent = n ? `Sayfa numarası (1–${R.b.pages})` : 'Kitabın yüzdesi (0–100)'; $('goN').max = n ? R.b.pages : 100; $('goN').min = n ? 1 : 0; $('goN').value = ''; $('dGo').showModal(); };
+$('goForm').onsubmit = e => { e.preventDefault(); const v = $('goN').value; if (v === '') return; $('dGo').close(); const n = +v; if (R.b.pages) { const g = Math.max(1, Math.min(R.b.pages, n)); if (R.orig()) origGo(g); else jump(offOf(g)); } else { const s = $('seek'); s.value = n * 10; s.oninput({ target: s }); } };
+function jump(p, flash) {
+  if (R.orig()) origGo(pageAt(p.c, p.o)); else if (p.c === R.c) layout(p.o); else chapter(p.c, p.o);
+  if (flash && !R.orig()) { wrap(p.o, p.o + flash, { k: 'hit' }); index(); clearTimeout(R.fl); R.fl = setTimeout(() => { flow.querySelectorAll('mark[data-k=hit]').forEach(unwrap); index(); }, 2600); }
+}
+
+/* Dokunma, kaydırma, klavye */
+let tp; const picked = () => { const s = getSelection(); return s && !s.isCollapsed && flow.contains(s.anchorNode); };
+$('box').parentElement.addEventListener('pointerdown', e => { if (e.target.closest('dialog,.chrome')) { tp = null; return; } tp = { x: e.clientX, y: e.clientY, t: e.timeStamp, sel: picked() || !$('sel').hidden, id: e.pointerId }; });
+$('read').addEventListener('touchend', e => { if (!tp || V.mode !== 'page' || e.target.closest('.chrome,dialog')) return; const t = e.changedTouches[0], dx = t.clientX - tp.x, dy = t.clientY - tp.y; if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.6 && e.timeStamp - tp.t < 700 && !picked()) { tp.moved = true; turn(dx < 0 ? 1 : -1); } }, { passive: true });
+$('read').addEventListener('click', e => {
+  if (e.target.closest('.chrome,dialog,#next,.edge')) return; const a = e.target.closest('#flow a'), m = e.target.closest('mark[data-m]');
+  if (a?.dataset.n) return note(a.dataset.n); if (a?.dataset.g) return link(a.dataset.g); if (a) return;
+  if (picked() || tp?.sel || tp?.moved) { if (!picked()) $('sel').hidden = true; return; }
+  if (m) return editMark(m.dataset.m);
+  if ($('dNote').open) return $('dNote').close(); if ($('dLook').open) return $('dLook').close();
+  if (desk()) return; const x = e.clientX / innerWidth; if (V.mode === 'page' && x < .28) turn(-1); else if (V.mode === 'page' && x > .72) turn(1); else ui();
+});
+let wh = 0; $('read').addEventListener('wheel', e => { if (V.mode !== 'page' || R.orig() || e.target.closest('dialog') || e.ctrlKey) return; const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX; if (Math.abs(d) < 12 || e.timeStamp - wh < 260) return; wh = e.timeStamp; turn(d > 0 ? 1 : -1); }, { passive: true });
+addEventListener('keydown', e => {
+  if (!R.b || document.querySelector('dialog:modal') || /input|textarea|select/i.test(e.target.localName) && e.target.type !== 'range') return;
+  const k = e.key; if (k === 'F11') { e.preventDefault(); return full(); } if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'f') { e.preventDefault(); return openFind(); } if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const on = e.target.closest?.('button'); if (on && (k === ' ' || k === 'Enter')) return; if (e.target.type === 'range' && /Arrow|Home|End|Page/.test(k)) return;
+  const f = { ArrowRight: () => turn(1), PageDown: () => turn(1), ' ': () => turn(e.shiftKey ? -1 : 1), ArrowLeft: () => turn(-1), PageUp: () => turn(-1), Home: () => jump({ c: here().c, o: 0 }), Escape: () => $('read').classList.contains('focus') ? full(false) : $('dNote').open ? $('dNote').close() : $('dLook').open ? $('dLook').close() : !$('sel').hidden ? getSelection().removeAllRanges() : desk() || $('read').classList.contains('ui') ? close() : ui(true), f: openFind, t: () => desk() && $('dToc').open ? panelOff() : openToc(0), a: () => { ui(true); openLook(); }, b: bookmark, n: flip, '+': () => { V.size = Math.min(34, V.size + 1); look(); }, '-': () => { V.size = Math.max(13, V.size - 1); look(); } };
+  if (V.mode !== 'page' || R.orig()) { f.ArrowDown = null; } else { f.ArrowDown = () => turn(1); f.ArrowUp = () => turn(-1); }
+  const h = f[k] || f[k.toLowerCase()]; if (h) { e.preventDefault(); h(); }
+});
+let rsT, rsW = 0; new ResizeObserver(() => { const k = $('stage').clientWidth + 'x' + $('stage').clientHeight; if (k === rsW || !R.b) return; rsW = k; clearTimeout(rsT); rsT = setTimeout(() => { if (!R.b) return; R.orig() ? drawPages(true) : layout(); }, 90); }).observe($('stage'));
+addEventListener('resize', plan);
+addEventListener('keydown', e => { // kitaplıkta
+  if (R.b || document.querySelector('dialog:modal')) return; const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (c && k === 'o') { e.preventDefault(); pick(); } else if (c && k === 'f' && desk()) { e.preventDefault(); $('q').select(); }
+});
+document.fonts?.addEventListener?.('loadingdone', relay);
+
+/* Dipnot ve iç bağlantılar */
+function note(id) { const h = R.d.notes[id]; if (!h) return; const box = $('dNote').firstElementChild; box.textContent = ''; box.append(clean(parseHTML(h))); if (!$('dNote').open) $('dNote').show(); $('dNote').scrollTop = 0; }
+function link(g) { const has = (c, q) => c.h.includes(`data-id="${esc(q)}"`); let q = g, c = R.d.chapters.findIndex(x => has(x, g)); if (c < 0) { q = g.split('-')[0] + '-'; c = R.d.chapters.findIndex(x => has(x, q)); } if (c < 0) return; const back = here(); if (c !== R.c) chapter(c); const el = [...flow.querySelectorAll('[data-id]')].find(e => e.dataset.id === q); if (el) { const r = document.createRange(); r.selectNodeContents(flow); r.setEndBefore(el); layout(Math.min(r.toString().length, R.len)); } return back; }
+flow.addEventListener('click', e => { const a = e.target.closest('a[data-g]'); if (a) { const b = here(); setTimeout(() => toast('Bağlantıya gittin.', 'Geri dön', () => jump(b))); } }, true);
+
+/* ---------- Vurgular ---------- */
+const unwrap = m => { const p = m.parentNode; while (m.firstChild) p.insertBefore(m.firstChild, m); m.remove(); p.normalize(); };
+function wrap(s, e, m) {
+  for (const [n, t] of R.nodes.slice()) { const a = Math.max(s, n), z = Math.min(e, n + t.length); if (a >= z || !t.parentNode) continue; let x = t; if (a > n) x = x.splitText(a - n); if (z - a < x.length) x.splitText(z - a); const k = document.createElement('mark'); k.dataset.k = m.k; if (m.id) k.dataset.m = m.id; if (m.n) k.dataset.note = 1; x.before(k); k.append(x); }
+}
+function paint() { flow.querySelectorAll('mark').forEach(unwrap); index(); for (const m of marksOf(R.b)) if (m.c === R.c && m.k !== 'bm') { wrap(m.s, m.e, m); index(); } }
+function selRange() { const s = getSelection(); if (!picked()) return null; const r = s.getRangeAt(0), q = document.createRange(); q.selectNodeContents(flow); q.setEnd(r.startContainer, r.startOffset); const a = q.toString().length, t = r.toString(), l = t.length - t.trimStart().length; return t.trim() ? { c: R.c, s: a + l, e: a + l + t.trim().length, t: t.trim() } : null; }
+const COL = { y: '#e2b714', g: '#4f9d5b', b: '#4a8bd0', p: '#d0588a' }, CN = { y: 'Sarı', g: 'Yeşil', b: 'Mavi', p: 'Pembe' };
+$('sel').innerHTML = Object.entries(COL).map(([k, c]) => `<button data-k="${k}" aria-label="${CN[k]} vurgula"><i style="background:${c}"></i></button>`).join('') + '<button data-a="n">Not</button><button data-a="c">Kopyala</button><a target="_blank" rel="noopener">Çevir</a>';
+let sel, selT; document.addEventListener('selectionchange', () => { clearTimeout(selT); selT = setTimeout(() => {
+  const was = sel; sel = R.b && !R.orig() ? selRange() : null; const box = $('sel'); if (!sel) { if (!box.contains(document.activeElement)) box.hidden = true; sel = box.hidden ? null : was; return; }
+  box.querySelector('a').href = 'https://translate.google.com/?sl=auto&tl=tr&op=translate&text=' + encodeURIComponent(sel.t.slice(0, 1800)); box.hidden = false;
+  const r = getSelection().getRangeAt(0).getBoundingClientRect(), w = box.offsetWidth, touch = matchMedia('(pointer:coarse)').matches;
+  box.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  box.style.top = touch ? (r.bottom + 70 < innerHeight - 60 ? Math.max(r.bottom + 14, 60) : Math.max(8, r.top - 118)) + 'px' : (r.top > 70 ? r.top - 58 : Math.min(innerHeight - 60, r.bottom + 10)) + 'px';
+}, 180); });
+$('sel').addEventListener('pointerdown', e => { if (!e.target.closest('a')) e.preventDefault(); });
+$('sel').onclick = async e => {
+  const b = e.target.closest('button'); if (!b || !sel) return; const s = sel, off = () => { getSelection().removeAllRanges(); $('sel').hidden = true; };
+  if (b.dataset.a === 'c') { await navigator.clipboard.writeText(s.t).then(() => toast('Kopyalandı.'), () => toast('Kopyalanamadı.')); return off(); }
+  const m = await D.saveMark({ ...spot(s.c, s.s), b: R.b.id, c: s.c, s: s.s, e: s.e, t: s.t.slice(0, 1500), k: b.dataset.k || 'y', n: '' }); off(); repaint(); if (b.dataset.a === 'n') editMark(m.id);
+};
+const spot = (c, o) => ({ ct: R.d.chapters[c]?.t || '', sp: R.orig() ? R.op : pageAt(c, o) }); // not listesinde görünecek yer
+function repaint() { if (!R.b || R.orig()) return; const o = R.off; paint(); R.off = o; tick(); }
+let em; function editMark(id) { em = S.marks.get(id); if (!em) return; $('mText').textContent = em.t.length > 400 ? em.t.slice(0, 400) + '…' : em.t; $('mNote').value = em.n || ''; $('mDel').textContent = em.k === 'bm' ? 'Yer imini sil' : 'Vurguyu sil'; $('dMark').showModal(); }
+$('markForm').onsubmit = async e => { e.preventDefault(); $('dMark').close(); await D.saveMark({ ...em, n: $('mNote').value.trim() }); repaint(); };
+$('mDel').onclick = async () => { const m = em; $('dMark').close(); await D.delMark(m.id); repaint(); toast(m.k === 'bm' ? 'Yer imi silindi.' : 'Vurgu silindi.', 'Geri al', async () => { await D.saveMark({ ...m }); repaint(); }); };
+function onPage(m) { if (R.orig()) return m.pg ? m.pg === R.op : pageAt(m.c, m.s) === R.op; if (m.c !== R.c) return false; if (V.mode === 'scroll') return Math.abs(m.s - R.off) < 300; const a = R.off, z = R.pg + 1 < R.pages ? firstOn(R.pg + 1) : R.len + 1; return m.s >= a && m.s < z; }
+async function bookmark() { const m = marksOf(R.b).find(x => x.k === 'bm' && onPage(x)); if (m) await D.delMark(m.id); else { const p = here(), t = R.orig() ? `Sayfa ${R.op}` : flow.textContent.slice(p.o, p.o + 140).trim(); await D.saveMark({ ...spot(p.c, p.o), b: R.b.id, c: p.c, s: p.o, e: p.o, t, k: 'bm', n: '', ...(p.pg && { pg: p.pg }) }); } tick(); toast(m ? 'Yer imi kaldırıldı.' : 'Yer imi eklendi.', null, null, 1800); }
+$('bMark').onclick = bookmark;
+
+/* ---------- İçindekiler, notlar, arama ---------- */
+let tabNow = 0;
+function panelOff() { $('dToc').close(); ls.set('ok.panel', false); }
+function openToc(tab) {
+  const L = $('tocList'), d = $('dToc'); tabNow = tab; d.querySelectorAll('[data-tab]').forEach((b, i) => b.setAttribute('aria-selected', i === tab)); L.hidden = tab === 2; $('findBox').hidden = tab !== 2;
+  if (tab === 2) { if (!d.open) desk() ? d.show() : d.showModal(); if (desk()) ls.set('ok.panel', true); $('fq').select(); return; }
+  if (!tab) { const c = here().c, cur = R.d.toc.reduce((a, t, i) => t.c <= c ? i : a, 0); L.innerHTML = R.d.toc.map((t, i) => { const pg = R.d.pages?.length ? R.d.pages.findIndex(p => p[0] === t.c) + 1 : 0; return `<button class="li" data-i="${i}" style="padding-left:${20 + Math.min(4, t.d) * 16}px"${i === cur ? ' aria-current="true"' : ''}>${esc(t.t)}${pg ? `<small>Sayfa ${pg}</small>` : ''}</button>`; }).join(''); }
+  else {
+    const ms = marksOf(R.b); L.innerHTML = ms.length ? ms.map(m => `<div class="nt" style="--m:${COL[m.k] || 'var(--acc)'}"><button class="li" data-m="${esc(m.id)}">${esc(m.t.slice(0, 220))}${m.n ? `<small><b>Not:</b> ${esc(m.n)}</small>` : ''}<small>${m.k === 'bm' ? 'Yer imi, ' : ''}${esc(R.d.chapters[m.c]?.t || '')}${R.d.pages?.length ? ', s. ' + (m.pg || pageAt(m.c, m.s)) : ''}</small></button><button class="ib" data-e="${esc(m.id)}" aria-label="Düzenle">${ico('dots')}</button></div>`).join('') + '<div class="in"><button class="btn o" id="allN">Hepsini kopyala</button></div>' : '<p class="none">Henüz not yok. Metinde bir cümle seçip renk ver ya da yer imi düğmesine bas.</p>';
+    if (ms.length) $('allN').onclick = () => navigator.clipboard.writeText(`${R.b.title}\n\n` + ms.map(m => `${R.d.chapters[m.c]?.t}: “${m.t}”${m.n ? '\n→ ' + m.n : ''}`).join('\n\n')).then(() => toast('Notlar kopyalandı.'), () => toast('Kopyalanamadı.'));
+  }
+  if (!d.open) { desk() ? d.show() : d.showModal(); document.activeElement?.blur(); } if (desk()) ls.set('ok.panel', true); const cur = !tab && L.querySelector('[aria-current]'); d.scrollTop = cur ? cur.offsetTop - d.clientHeight / 2 : 0;
+}
+$('bToc').onclick = () => desk() && $('dToc').open ? panelOff() : openToc(desk() ? tabNow : 0); $('dToc').querySelectorAll('[data-tab]').forEach((b, i) => b.onclick = () => openToc(i)); $('dToc').querySelector('[data-x]').onclick = panelOff;
+const panelDone = () => { if (!desk()) $('dToc').close(); };
+$('tocList').addEventListener('click', e => { const t = e.target.closest('[data-i]'), m = e.target.closest('[data-m]'), d = e.target.closest('[data-e]'); if (d) { panelDone(); return editMark(d.dataset.e); } if (t) { panelDone(); const x = R.d.toc[t.dataset.i]; if (x.g && !R.orig()) link(x.g); else jump({ c: x.c, o: 0 }); ui(false); } if (m) { panelDone(); const x = S.marks.get(m.dataset.m); jump({ c: x.c, o: x.s }); ui(false); } });
+function openFind() { full(false); openToc(2); }
+$('bFind').onclick = openFind;
+let fT; $('fq').oninput = () => { clearTimeout(fT); fT = setTimeout(search, 220); };
+const low = s => s.replace(/İ/g, 'i').toLocaleLowerCase('tr').replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
+const air = s => s.replace(/([.!?…”"’])(?=[\p{Lu}“"—])/gu, '$1 '); // paragraf birleşimlerine boşluk
+async function search() {
+  const q = low($('fq').value.trim()), L = $('fList'), run = search.n = (search.n || 0) + 1; if (q.length < 2) { L.innerHTML = ''; return; } const out = []; let n = 0;
+  for (let c = 0; c < R.d.chapters.length; c++) { if (c % 6 === 5) { await new Promise(r => setTimeout(r)); if (run !== search.n) return; } const ch = R.d.chapters[c], T = ch.x ??= parseHTML(ch.h).textContent, t = low(T); for (let i = t.indexOf(q); i >= 0; i = t.indexOf(q, i + q.length)) { n++; if (out.length < 300) out.push([c, i, T]); } }
+  L.innerHTML = `<p class="none" style="padding-block:4px 10px">${n ? `${n} sonuç${n > 300 ? ', ilk 300 tanesi' : ''}` : 'Sonuç yok.'}</p>` + out.map(([c, i, T]) => `<button class="li" data-c="${c}" data-o="${i}">${i > 50 ? '…' : ''}${esc(air(T.slice(Math.max(0, i - 50), i)))}<em class="h">${esc(T.slice(i, i + q.length))}</em>${esc(air(T.slice(i + q.length, i + q.length + 70)))}…<small>${esc(R.d.chapters[c].t)}${R.d.pages?.length ? ', s. ' + pageAt(c, i) : ''}</small></button>`).join('');
+}
+$('fList').onclick = e => { const b = e.target.closest('.li'); if (!b) return; panelDone(); jump({ c: +b.dataset.c, o: +b.dataset.o }, $('fq').value.trim().length); ui(false); };
+
+/* ---------- Özgün PDF sayfaları ---------- */
+let io, tasks = new Map();
+function pdfOff() { io?.disconnect(); io = null; for (const t of tasks.values()) t.cancel?.(); tasks.clear(); pagesEl.textContent = ''; R.pdf?.destroy?.(); R.pdf = null; }
+async function origOpen(pg) {
+  R.op = pg || 1; if (!R.pdf) { const b = R.b, f = await D.pdfFile(b.id); const doc = await openPDF(f); if (R.b !== b) return doc.destroy(); R.pdf = doc; }
+  const v = (await R.pdf.getPage(1)).getViewport({ scale: 1 }); R.asp = v.height / v.width; drawPages();
+}
+function drawPages() {
+  if (!R.pdf) return; io?.disconnect(); for (const t of tasks.values()) t.cancel?.(); tasks.clear();
+  const w = Math.min(pagesEl.clientWidth - 20, Math.max(320, 1100 * V.wide / 100)), keep = R.op; pagesEl.innerHTML = Array.from({ length: R.pdf.numPages }, (_, i) => `<div class="pg" data-p="${i + 1}" style="width:${w}px;height:${w * R.asp}px"></div>`).join('');
+  io = new IntersectionObserver(es => { for (const e of es) e.isIntersecting ? renderPage(e.target, w) : (tasks.get(e.target)?.cancel?.(), tasks.delete(e.target), e.target.textContent = ''); }, { root: pagesEl, rootMargin: '120% 0px' });
+  for (const p of pagesEl.children) io.observe(p); origGo(keep);
+}
+async function renderPage(el, w) {
+  if (el.firstChild || !R.pdf) return; const pg = await R.pdf.getPage(+el.dataset.p), v0 = pg.getViewport({ scale: 1 }); const s = w / v0.width * Math.min(devicePixelRatio || 1, 2), vp = pg.getViewport({ scale: s });
+  el.style.height = w * v0.height / v0.width + 'px'; const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; el.textContent = ''; el.append(c);
+  const t = pg.render({ canvasContext: c.getContext('2d'), viewport: vp }); tasks.set(el, t); t.promise.catch(() => { });
+}
+function origGo(p) { const e = pagesEl.children[p - 1]; if (e) { pagesEl.scrollTop = e.offsetTop - 14; R.op = p; tick(); } }
+let osT; pagesEl.addEventListener('scroll', () => { clearTimeout(osT); osT = setTimeout(() => { if (!R.b || !R.orig()) return; const y = pagesEl.scrollTop + pagesEl.clientHeight * .4; let a = 0, z = pagesEl.children.length - 1; while (a < z) { const m = (a + z + 1) >> 1; pagesEl.children[m].offsetTop <= y ? a = m : z = m - 1; } R.op = a + 1; tick(); }, 120); }, { passive: true });
+
+/* ---------- Başlangıç ---------- */
+function onStore(what, id) {
+  if (what === 'notlar' && R.b && $('dToc').open && tabNow === 1) openToc(1);
+  if ($('read').hidden) shelf();
+  if (what === 'notlar' && R.b && !R.orig() && $('sel').hidden) repaint();
+  if (what === 'yer' && R.b?.id === id) { const p = D.posOf(R.b); if (p.at > R.seen && Math.abs(p.p - prog()) > .004) { R.seen = p.at; toast(`Öbür cihazda (${p.dev}) %${Math.floor(p.p * 100)} konumundasın.`, 'Oraya git', () => jump(p)); } }
+}
+plan(); look(false);
+await D.start(onStore); shelf();
+const again = ss.get('ok.open'); if (again && S.books.has(again)) openBook(again);
+
+/* ---------- Ayarlar: eşitleme, yedek ---------- */
+function gistText(short) {
+  const G = Y.G; if (!G.on) return short ? (APP ? 'Kitapların bu bilgisayarda. Telefonla eşitlemek için Ayarlar’a bak.' : 'Kitapların bu cihazda. Eşitlemek için Ayarlar’a bak.') : '';
+  return { 'eşit': `Kaldığın yer ve notlar eşit${G.at ? ', son ' + new Date(G.at).toLocaleTimeString('tr', { hour: '2-digit', minute: '2-digit' }) : ''}.`, 'eşitleniyor': 'Eşitleniyor…', 'çevrimdışı': 'İnternet yok. Okumaya devam et, bağlanınca eşitlenir.', 'hata': G.err }[G.state] || '';
+}
+function setUI() { $('gState').textContent = gistText(); $('gState').hidden = !Y.G.on; $('gOff').hidden = Y.G.on; $('gOn').hidden = !Y.G.on; if ($('read').hidden) shelf(); }
+const standalone = navigator.standalone || matchMedia('(display-mode:standalone)').matches;
+$('sSync').hidden = ART; $('sFolder').hidden = !APP; $('sHome').hidden = APP || ART || standalone || D.dev !== 'telefon';
+$('keys').innerHTML = [['→ ← Boşluk', 'Sayfa çevir'], ['T', 'Yan panel'], ['Ctrl+F', 'Kitapta ara'], ['B', 'Yer imi'], ['A', 'Görünüm'], ['N', 'Gece / gündüz'], ['+ −', 'Yazı boyutu'], ['F11', 'Tam ekran'], ['Esc', 'Geri'], ['Ctrl+O', 'Kitap ekle']].map(([k, t]) => `<dt>${k}</dt><dd>${t}</dd>`).join('');
+$('bSet1').onclick = $('bSet2').onclick = () => { setUI(); $('dSet').showModal(); };
+$('gForm').onsubmit = async e => { e.preventDefault(); const t = $('gTok').value.trim(); if (!t) return; $('gState').hidden = false; $('gState').textContent = 'Bağlanıyor…'; try { await Y.connect(t); $('gTok').value = ''; setUI(); toast('Eşitleme bağlandı.'); } catch (er) { setUI(); $('gState').hidden = false; $('gState').textContent = er.message; } };
+$('gNow').onclick = () => Y.sync(); $('gBye').onclick = () => Y.disconnect();
+if (!ART) { D.onWrite(now => Y.kick(now ? 800 : 6000)); Y.start(setUI); }
+$('bFolder').onclick = () => D.invoke('open_library').catch(er => toast(String(er)));
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+let bk; $('bkMake').onclick = async () => {
+  $('hBusy').textContent = 'Yedek hazırlanıyor'; say('', 0); $('dBusy').showModal();
+  try { bk = await D.backup(say); $('dBusy').close(); if (APP) await saveBk(); else { $('bkSave').hidden = false; $('bkSave').textContent = `Dosyayı kaydet (${Math.max(1, Math.round(bk.size / 1048576))} MB)`; $('bkSave').focus(); } } catch (er) { $('dBusy').close(); toast('Yedek alınamadı. ' + (er.message || er)); }
+};
+async function saveBk() { // iPhone'da paylaşım penceresi, masaüstünde "Farklı kaydet"
+  const name = `okuyucu-yedek-${today()}.zip`;
+  if (APP) { if (await D.invoke('save_file', new Uint8Array(await bk.arrayBuffer()), { headers: { name } })) toast('Yedek kaydedildi.'); return; }
+  const f = new File([bk], name, { type: 'application/zip' });
+  if (D.dev === 'telefon' && navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] }).catch(() => { });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+$('bkSave').onclick = saveBk; $('bkLoad').onclick = () => $('bkFile').click();
+$('bkFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; $('hBusy').textContent = 'Geri yükleniyor'; say('', 0); $('dBusy').showModal(); try { const n = await D.restore(await f.arrayBuffer(), say); $('dSet').close(); toast(`${n} kitap geri yüklendi.`); } catch (er) { toast(er.message || 'Geri yüklenemedi.'); } $('dBusy').close(); shelf(); };
+
+/* ---------- Windows uygulaması ---------- */
+if (APP) {
+  document.addEventListener('click', e => { const a = e.target.closest('a[target=_blank]'); if (a) { e.preventDefault(); D.invoke('open_url', { url: a.href }).catch(() => { }); } }, true);
+  addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea') && !picked()) e.preventDefault(); });
+  const take = async () => { const ps = await D.invoke('opened_files'), fs = []; for (const p of ps) try { fs.push(new File([await D.invoke('read_book', { path: p })], p.split(/[\\/]/).pop())); } catch (er) { toast(String(er)); } if (fs.length) { if (R.b) close(); add(fs); } };
+  D.T.event.listen('open-files', take); take();
+}
+/* ---------- İnternetsiz çalışma (iPhone) ---------- */
+if (!APP && !ART && 'serviceWorker' in navigator && window === top) {
+  const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => { }); })).catch(() => { });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('Yeni sürüm hazır.', 'Yenile', () => location.reload()); });
+}
+
+/* Masaüstü uygulaması (Claude masaüstünden kurulur) */
+(async () => {
+  if (!ART) return; const d = await window.claude?.use?.('desktop').catch(() => null); if (!d) return;
+  if (d.app?.dock) { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#8c2318'; x.beginPath(); x.roundRect(8, 8, 240, 240, 52); x.fill(); x.fillStyle = '#e9e1d0'; x.beginPath(); x.moveTo(128, 190); x.quadraticCurveTo(90, 164, 44, 172); x.lineTo(44, 76); x.quadraticCurveTo(90, 68, 128, 94); x.quadraticCurveTo(166, 68, 212, 76); x.lineTo(212, 172); x.quadraticCurveTo(166, 164, 128, 190); x.fill(); x.strokeStyle = '#8c2318'; x.lineWidth = 6; x.beginPath(); x.moveTo(128, 96); x.lineTo(128, 188); x.stroke(); d.app.dock.setIcon(c.toDataURL('image/png')).catch(() => { }); return; }
+  const st = await d.install?.state().catch(() => ''), b = $('bInstall'); if (st !== 'available' && !(st === 'installed' && d.install.open)) return;
+  b.hidden = false; b.title = st === 'installed' ? 'Masaüstü uygulamasını aç' : 'Masaüstüne kur'; b.setAttribute('aria-label', b.title); b.onclick = () => d.install[st === 'installed' ? 'open' : 'request']().then(r => { if (r === 'installed') b.hidden = true; }, () => toast('Kurulum açılamadı.'));
+})();
+if (navigator.webdriver) window.OKU = { R, D, V, add, openBook, turn, jump, here, chapter, rectAt, firstOn, Y };

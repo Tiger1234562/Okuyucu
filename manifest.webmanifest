@@ -1,0 +1,15 @@
+{
+  "name": "Okuyucu",
+  "short_name": "Okuyucu",
+  "description": "Kendi kitapların için e-kitap okuyucu",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#c6c5c1",
+  "theme_color": "#c6c5c1",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

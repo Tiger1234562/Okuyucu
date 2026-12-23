@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Okuyucu</title>
+<meta name="claude:search" content="Kişisel e-kitap okuyucu. EPUB, PDF, TXT ve HTML dosyaları kitaplığa eklenir; PDF'ler akan metne çevrilir, dipnotlar dokununca açılır. Gri, krem ve koyu temalar, yazı tipi, boyut ve satır aralığı ayarları, yer imleri, renkli vurgular, notlar ve kitap içi arama vardır. Koodo Reader benzeri ebook reader, e-book library.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c6c5c1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Okuyucu">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+/* Renkler okuma temasından gelir (app.js --bg, --ink, --acc yazar); arayüz de aynı tonda kalır, beyaz ekran çıkmaz. */
+:root{color-scheme:light;--bg:#c6c5c1;--ink:#1c1c1b;--acc:#8c2318;--panel:color-mix(in srgb,var(--bg) 93%,var(--ink));--line:color-mix(in srgb,var(--bg) 80%,var(--ink));--soft:color-mix(in srgb,var(--ink) 78%,var(--bg));--ui:'Atkinson Hyperlegible Next',system-ui,sans-serif;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#2a2b2d;--ink:#c6c4bf;--acc:#e58a72}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;overscroll-behavior:none}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);overflow:hidden;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;flex:none}
+.ib:hover{background:var(--line)}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;font-weight:600;background:var(--ink);color:var(--bg);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.o{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.btn.r{background:var(--acc);color:var(--bg)}
+input[type=text],input[type=search],input[type=number],input[type=password],textarea,select{width:100%;min-height:44px;font-size:16px;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+select{-webkit-appearance:none;appearance:none;padding-right:34px;text-overflow:ellipsis;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-size:6px 6px;background-position:calc(100% - 19px) 55%,calc(100% - 13px) 55%;background-repeat:no-repeat}select option{background:var(--bg);color:var(--ink)}
+input::placeholder,textarea::placeholder{color:var(--soft);opacity:.8}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ================= Kitaplık ================= -->
+<style>
+#lib{height:100%;display:flex;flex-direction:column}
+#side{display:contents}
+#side h1,#bar h1{font:700 24px/1.1 Literata,Georgia,serif;margin:0 auto 0 0}
+#side h1,#bSet2{display:none}
+#bar{display:flex;align-items:center;gap:2px;padding:calc(8px + var(--st)) calc(10px + var(--sr)) 8px calc(16px + var(--sl));order:0;flex:none}
+#bar h2,#bar #q,#bar #sort,#bView{display:none}
+#nav{order:1;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:4px 16px 12px;flex:none}
+#nav::-webkit-scrollbar{display:none}
+#nav button{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid var(--line);font-size:15px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+#nav button[aria-current]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+#nav svg,#nav b,#nav small{display:none}
+#main{display:contents}
+#body{order:2;flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+/* Masaüstü düzeni: kenar çubuğu + araç çubuğu */
+.desk #lib{display:grid;grid-template-columns:232px minmax(0,1fr)}
+.desk #side{display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--line);padding:20px 12px 14px;overflow-y:auto}
+.desk #side h1{display:block;margin:0 0 18px;padding:0 10px}
+.desk #nav{flex-direction:column;gap:2px;padding:0;overflow:visible;flex:1}
+.desk #nav button{border:0;border-radius:8px;min-height:38px;padding:0 10px;width:100%;text-align:left}
+.desk #nav button:hover,.desk #bSet2:hover{background:var(--line)}
+.desk #nav svg{display:block;width:20px;height:20px}.desk #nav small{display:block;margin-left:auto;font-size:13px;color:inherit;opacity:.75;font-variant-numeric:tabular-nums}
+.desk #nav span{overflow:hidden;text-overflow:ellipsis}
+.desk #nav b{display:block;font-size:13px;font-weight:600;color:var(--soft);padding:16px 10px 4px}
+.desk #bar.bos :is(#q,#sort,#bView){display:none}
+.desk #bSet2{order:2;margin-top:auto;display:flex;align-items:center;gap:8px;min-height:38px;padding:0 10px;border-radius:8px}.desk #bSet2 svg{width:20px;height:20px}
+.desk #main{display:flex;flex-direction:column;height:100%}
+.desk #bar{padding:12px 28px;gap:8px;border-bottom:1px solid var(--line)}
+.desk #bar h1,.desk #bSet1{display:none}
+.desk #bar h2{display:block;font:700 22px/1.2 Literata,Georgia,serif;margin:0 auto 0 0;white-space:nowrap}
+.desk #bar #q{display:block;width:clamp(150px,24vw,280px);min-height:38px;font-size:15px}
+.desk #bar #sort{display:block;width:150px;min-height:38px;font-size:15px}
+.desk #bView{display:grid}.desk #bAdd{width:auto;grid-auto-flow:column;gap:6px;padding:0 16px 0 10px;background:var(--ink);color:var(--bg);font-weight:600;min-height:40px;height:40px;margin-left:6px}
+#bAdd span{display:none}.desk #bAdd span{display:block}
+.desk #find{display:none!important}
+#now{background:var(--panel);border-block:1px solid var(--line)}
+.desk #now{border-top:0}
+#now>div{max-width:1240px;margin:auto;padding:clamp(20px,3vw,34px) max(28px,16px);display:grid;grid-template-columns:clamp(112px,20vw,168px) minmax(0,1fr);gap:clamp(18px,4vw,40px);align-items:center}
+@media(max-width:759px){#now>div{padding-inline:16px}}
+#now h2{font:700 clamp(25px,3.6vw,38px)/1.1 Literata,Georgia,serif;margin:0 0 6px;text-wrap:balance;overflow-wrap:anywhere}
+#now p{margin:0;color:var(--soft)}
+.bar{height:6px;border-radius:3px;background:var(--line);margin:18px 0 8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+#now .btn{margin-top:18px}
+.cov{position:relative;aspect-ratio:2/3;border-radius:3px 6px 6px 3px;overflow:hidden;box-shadow:0 1px 2px #0004,0 8px 20px #0003;background:#555;display:block;width:100%;text-align:left}
+.cov img{width:100%;height:100%;object-fit:cover;display:block}
+.cov::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0004,#fff2 3%,#0002 6%,#0000 9%);pointer-events:none}
+.cov .g{position:absolute;inset:0;padding:13% 10% 10% 15%;display:flex;flex-direction:column;justify-content:space-between;color:#f1ece2;container-type:inline-size}
+.cov .g b{font:700 14cqw/1.12 Literata,Georgia,serif;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.cov .g span{font-size:max(8cqw,10px);opacity:.85;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#shelf,#notes{max-width:1240px;margin:auto;padding:22px 16px calc(40px + var(--sb))}.desk :is(#shelf,#notes){padding:24px 28px 40px}
+#find{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,170px);gap:10px;margin-bottom:22px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(98px,26vw,156px),1fr));gap:26px clamp(14px,2.4vw,28px)}
+.bk{position:relative}
+.bk h3{font-size:15px;line-height:1.3;margin:10px 30px 0 0;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bk p{margin:2px 0 0;font-size:13px;color:var(--soft)}
+.bk .ib{position:absolute;right:-10px;bottom:-4px}
+.bk h3+p{padding-right:30px}
+#empty{max-width:1240px;margin:auto;padding:clamp(16px,4vh,48px) max(4vw,16px);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:clamp(20px,4vw,56px);align-items:center}
+#empty svg.pic{width:100%;height:auto;max-height:46vh;display:block}
+#empty h2{font:700 clamp(30px,5vw,46px)/1.05 Literata,Georgia,serif;margin:0 0 12px;text-wrap:balance}
+#empty p{margin:0 0 20px;max-width:44ch}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+#drop{position:fixed;inset:12px;border:3px dashed var(--acc);border-radius:16px;background:color-mix(in srgb,var(--bg) 88%,transparent);display:grid;place-items:center;font:700 28px Literata,Georgia,serif;z-index:40;pointer-events:none}
+#sync{font-size:13px;color:var(--soft);margin:30px 0 0}
+#others{margin:26px 0 0;font-size:14px}#others b{display:block;margin-bottom:4px}#others p{margin:2px 0;color:var(--soft)}
+#grid.list{display:block;border-top:1px solid var(--line)}
+#grid.list .bk{display:grid;grid-template-columns:40px minmax(0,1fr) 120px 44px;gap:16px;align-items:center;padding:9px 6px;border-bottom:1px solid var(--line)}
+#grid.list .bk:hover{background:var(--panel)}
+#grid.list .bk h3{margin:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#grid.list .bk h3 small{display:block;font-weight:400;font-size:13px;color:var(--soft)}
+#grid.list .bk p{padding:0;text-align:right}#grid.list .bk .ib{position:static}
+#grid:not(.list) h3 small{display:none}
+#notes h3{font:700 19px/1.25 Literata,Georgia,serif;margin:28px 0 8px}#notes h3:first-child{margin-top:0}
+#notes .li{border:0;border-left:4px solid var(--m,var(--acc));background:var(--panel);margin:0 0 8px;padding:11px 14px;border-radius:0 8px 8px 0}
+</style>
+<main id="lib">
+  <aside id="side"><h1>Okuyucu</h1><nav id="nav" aria-label="Kitaplık bölümleri"></nav><button id="bSet2"></button></aside>
+  <div id="main">
+  <header id="bar">
+    <h1>Okuyucu</h1><h2 id="sec"></h2>
+    <input type="search" id="q" placeholder="Kitap ya da yazar ara" aria-label="Kitaplıkta ara">
+    <select id="sort" aria-label="Sırala"><option value="at">Son okunan</option><option value="added">Son eklenen</option><option value="title">Ada göre</option></select>
+    <button class="ib" id="bView"></button>
+    <button class="ib" id="bInstall" aria-label="Masaüstü uygulaması olarak kur" title="Masaüstüne kur" hidden></button>
+    <button class="ib" id="bNight1" aria-label="Gece gündüz değiştir" title="Gece / gündüz"></button>
+    <button class="ib" id="bLook1" aria-label="Görünüm ayarları" title="Görünüm"></button>
+    <button class="ib" id="bSet1" aria-label="Ayarlar" title="Ayarlar"></button>
+    <button class="ib" id="bAdd" aria-label="Kitap ekle" title="Kitap ekle (Ctrl+O)"></button>
+  </header>
+  <div id="body">
+  <section id="now" hidden></section>
+  <section id="empty" hidden>
+    <svg class="pic" viewBox="0 0 520 360" role="img" aria-label="Üst üste duran kitaplar ve açık bir kitap">
+      <path d="M0 318h520v42H0z" fill="var(--line)"/>
+      <g><path d="M96 270h306a8 8 0 0 1 8 8v32a8 8 0 0 1-8 8H96z" fill="#7a2f26"/><path d="M104 277h290v34H104z" fill="#d9d0bd"/><path d="M104 288h290M104 299h290" stroke="#b9ae97" stroke-width="2"/><path d="M96 270a24 24 0 0 0 0 48h14v-7h-12a17 17 0 0 1 0-34h12v-7z" fill="#5b2019"/></g>
+      <g><path d="M128 226h262v44H128a22 22 0 0 1 0-44z" fill="#2f5560"/><path d="M382 233H132a15 15 0 0 0 0 30h250z" fill="#d9d0bd"/><path d="M134 244h248M134 254h248" stroke="#b9ae97" stroke-width="2"/><path d="M128 226h262v7H132a15 15 0 0 0 0 30h258v7H128a22 22 0 0 1 0-44z" fill="#234149"/></g>
+      <path d="M262 206c-34-24-84-30-132-20V62c48-10 98-4 132 20z" fill="#e4dccb"/><path d="M262 206c34-24 84-30 132-20V62c-48-10-98-4-132 20z" fill="#cfc5b0"/>
+      <path d="M262 82v124" stroke="#8d8269" stroke-width="3"/><path d="M130 186c48-10 98-4 132 20 34-24 84-30 132-20v14c-48-9-98-3-132 20-34-23-84-29-132-20z" fill="#4a4335"/>
+      <path d="M150 92c30-4 62-1 92 11M150 112c30-4 62-1 92 11M150 132c30-4 62-1 92 11M150 152c30-4 54-2 74 5M282 103c30-12 62-15 92-11M282 123c30-12 62-15 92-11M282 143c30-12 62-15 92-11" stroke="#8d8269" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M346 56v64l11-11 11 13V58c-7-2-14-2-22-2z" fill="var(--acc)"/>
+    </svg>
+    <div>
+      <h2>İlk kitabını ekle</h2>
+      <p>EPUB, PDF, TXT, MD ya da HTML seç. PDF'ler akan metne çevrilir, yazıyı istediğin kadar büyütürsün. Dipnotlar numaraya dokununca açılır.</p>
+      <div class="row"><button class="btn" id="eAdd">Dosya seç</button><button class="btn o" id="ePaste">Metin yapıştır</button><button class="btn o" id="eDemo">Örneği aç</button></div>
+    </div>
+  </section>
+  <section id="shelf" hidden>
+    <div id="find"><input type="search" id="q2" placeholder="Kitap ya da yazar ara" aria-label="Kitaplıkta ara"><select id="sort2" aria-label="Sırala"><option value="at">Son okunan</option><option value="added">Son eklenen</option><option value="title">Ada göre</option></select></div>
+    <div id="grid"></div>
+    <div id="others"></div>
+    <p id="sync"></p>
+  </section>
+  <section id="notes" hidden></section>
+  </div></div>
+</main>
+<div id="drop" hidden>Bırak, ekleyeyim</div>
+<input type="file" id="file" multiple hidden accept=".epub,.pdf,.txt,.md,.markdown,.html,.htm,.xhtml,application/epub+zip,application/pdf,text/plain,text/html,text/markdown">
+
+<!-- ================= Okuma ekranı ================= -->
+<style>
+#read{position:fixed;inset:0;background:var(--bg);overflow:hidden}
+#stage{position:absolute;inset:0;padding:var(--st) var(--sr) calc(var(--sb)*.55) var(--sl);display:grid;grid-template-rows:minmax(0,1fr) 26px;overflow:hidden}
+#box{position:relative;overflow:hidden;margin:18px auto 6px;width:100%}
+.edge{display:none}
+/* Masaüstü: sabit araç çubuğu, yanda panel */
+.desk #read{display:grid;grid-template:auto minmax(0,1fr) auto/auto minmax(0,1fr)}
+.desk #top{grid-area:1/1/2/3}.desk #bot{grid-area:3/1/4/3}.desk #dToc{grid-area:2/1/3/2}.desk #stage{grid-area:2/2/3/3;position:relative;inset:auto}
+.desk #read .chrome{position:static;transform:none;visibility:visible}
+.desk #read:not(.focus) #foot{display:none}.desk #read:not(.focus) #stage{grid-template-rows:minmax(0,1fr)}
+.desk #box{margin-block:34px 26px}.desk #read.scroll #box{margin-block:0}
+.desk #read.focus :is(.chrome){display:none}.desk #read.focus #dToc{display:none}
+.desk .edge{display:grid;place-items:center;position:absolute;top:0;bottom:0;width:56px;color:var(--soft);opacity:.35;transition:opacity .15s;z-index:2}
+.desk .edge:hover{opacity:1;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.desk #eL{left:0}.desk #eR{right:0}.desk #read:is(.scroll,.orig) .edge{display:none}
+#view{position:absolute;inset:0;overflow:hidden;outline:0}
+#read.scroll #box{margin:0 auto}
+#read.scroll #view{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#flow{font-family:var(--rf);font-size:var(--rs);line-height:var(--rl);text-align:var(--ra);color:var(--ink);overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto;position:relative}
+#read:not(.scroll) #view{touch-action:pinch-zoom}
+#read:not(.scroll) #flow{height:100%;column-fill:auto}
+#read.scroll #flow{padding:64px 0 90px;margin:auto}
+#flow p{margin:0 0 var(--pg);text-indent:var(--pi);orphans:2;widows:2}
+#flow :is(h1,h2,h3,h4,hr,figure,blockquote)+p,#flow p[data-gap],#flow p[data-al],#flow li p,#flow td p,#flow>p:first-child{text-indent:0}
+#flow p[data-gap]{margin-top:1.4em}
+#flow [data-al=c]{text-align:center}#flow [data-al=r]{text-align:right}
+#flow :is(h1,h2,h3,h4,h5,h6){line-height:1.22;text-align:center;margin:1.6em 0 1em;break-after:avoid;break-inside:avoid;hyphens:none;-webkit-hyphens:none;font-weight:700;text-wrap:balance}
+#flow h1,#flow h2{font-size:1.4em}#flow h3{font-size:1.2em}#flow :is(h4,h5,h6){font-size:1.05em}
+#flow img{max-width:100%;max-height:calc(var(--vh)*.96);display:block;margin:auto;object-fit:contain;break-inside:avoid}
+#read.night #flow img{filter:brightness(.82)}
+#flow figure{margin:.6em 0;break-inside:avoid;text-align:center}
+#flow blockquote{margin:1em 1.4em}
+#flow hr{border:0;text-align:center;margin:1.4em 0;height:1em}#flow hr::after{content:"⁂";line-height:1}
+#flow table{border-collapse:collapse;font-size:.86em;margin:1em auto;max-width:100%}#flow :is(td,th){border:1px solid var(--line);padding:.35em .6em;text-align:left;vertical-align:top}
+#flow pre{white-space:pre-wrap;font-size:.84em;text-align:left}
+#flow a{color:var(--acc)}
+#flow a[data-n]{font-size:.72em;vertical-align:super;line-height:0;text-decoration:none;font-weight:700;padding:.5em .3em;margin:-.5em -.24em -.5em -.2em;cursor:pointer}
+#flow a[data-g]{cursor:pointer}
+mark{color:inherit;border-radius:2px;background:color-mix(in srgb,var(--m) 48%,transparent);cursor:pointer}
+mark[data-k=y]{--m:#e2b714}mark[data-k=g]{--m:#4f9d5b}mark[data-k=b]{--m:#4a8bd0}mark[data-k=p]{--m:#d0588a}
+mark[data-note]{border-bottom:2px solid var(--acc)}
+mark[data-k=hit]{background:var(--acc);color:var(--bg)}
+#next{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:40px;font:16px var(--ui)}
+#pages{position:absolute;inset:0;overflow:auto;padding:14px 10px 80px;-webkit-overflow-scrolling:touch}
+#pages .pg{position:relative;margin:0 auto 14px;background:var(--pbg);isolation:isolate}
+#pages canvas{width:100%;height:100%;display:block;mix-blend-mode:multiply}
+#read.night #pages canvas{filter:invert(1) hue-rotate(180deg);mix-blend-mode:screen;opacity:.85}
+#foot{display:flex;justify-content:space-between;gap:12px;padding:0 max(16px,3vw) 6px;font-size:13px;line-height:20px;color:var(--soft);font-variant-numeric:tabular-nums}
+#foot span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#foot span:last-child{flex:none}
+.chrome{position:absolute;left:0;right:0;background:var(--panel);z-index:5;transition:transform .2s,visibility .2s}
+#top{top:0;display:flex;align-items:center;gap:2px;padding:calc(4px + var(--st)) calc(6px + var(--sr)) 4px calc(6px + var(--sl));border-bottom:1px solid var(--line)}
+#top>div{flex:1;padding:0 6px;overflow:hidden}
+#top b,#top small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25}
+#top small{font-size:13px;color:var(--soft)}
+#bot{bottom:0;padding:8px calc(16px + var(--sr)) calc(10px + var(--sb)) calc(16px + var(--sl));border-top:1px solid var(--line)}
+#bot>div{max-width:900px;margin:auto}
+.desk #bot{padding-block:2px}.desk #bot>div{max-width:none;display:flex;align-items:center;gap:22px}.desk #bot .a{flex:1}.desk #bot .z{align-items:center;gap:22px;white-space:nowrap}.desk #seek{height:36px}
+#bFull{display:none}.desk #bFull{display:grid}.desk #bFind{display:none}
+#bot .a{display:flex;align-items:center;gap:8px}
+#bot .z{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+#bot .z button{text-decoration:underline;text-underline-offset:3px;min-height:32px;padding:0 2px}
+body:not(.desk) #read:not(.ui) #top{transform:translateY(-105%);visibility:hidden}
+body:not(.desk) #read:not(.ui) #bot{transform:translateY(105%);visibility:hidden}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:none;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--acc) var(--f,0%),var(--line) var(--f,0%))}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--acc) var(--f,0%),var(--line) var(--f,0%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:var(--ink);border:3px solid var(--panel)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--ink);border:3px solid var(--panel)}
+#dim,#warm{position:fixed;inset:0;pointer-events:none;z-index:2147483000}
+#dim{background:#000;opacity:0}#warm{background:#ff8a1f;mix-blend-mode:multiply;opacity:0}
+#sel{position:fixed;z-index:20;display:flex;align-items:center;background:var(--ink);color:var(--bg);border-radius:12px;padding:3px;box-shadow:0 6px 20px #0005;max-width:calc(100vw - 16px)}
+#sel button,#sel a{min-width:42px;height:44px;display:grid;place-items:center;border-radius:9px;color:inherit;text-decoration:none;font-size:14px;font-weight:600;padding:0 8px}
+#sel button[data-k]{padding:0;min-width:38px}
+#sel i{width:22px;height:22px;border-radius:50%;display:block}
+#toast{position:fixed;left:50%;bottom:calc(92px + var(--sb));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 16px;z-index:60;display:flex;align-items:center;gap:12px;max-width:min(92vw,520px);width:max-content;font-size:15px;line-height:1.35}
+#toast button{font-weight:700;text-decoration:underline;min-height:32px;flex:none}
+</style>
+<section id="read" aria-label="Okuma ekranı" hidden>
+  <div id="stage">
+    <div id="box"><div id="view" tabindex="-1"><article id="flow"></article></div><div id="pages" hidden></div></div>
+    <div id="foot"><span></span><span></span></div>
+    <button class="edge" id="eL" aria-label="Önceki sayfa" tabindex="-1"></button><button class="edge" id="eR" aria-label="Sonraki sayfa" tabindex="-1"></button>
+  </div>
+  <div class="chrome" id="top">
+    <button class="ib" id="bBack" aria-label="Kitaplığa dön"></button>
+    <div><b id="tT"></b><small id="tC"></small></div>
+    <button class="ib" id="bMark" aria-label="Yer imi" title="Yer imi (B)"></button>
+    <button class="ib" id="bFind" aria-label="Kitapta ara" title="Kitapta ara (F)"></button>
+    <button class="ib" id="bToc" aria-label="İçindekiler, notlar, arama" title="Yan panel (T)"></button>
+    <button class="ib" id="bFull" aria-label="Tam ekran oku" title="Tam ekran (F11)"></button>
+    <button class="ib" id="bLook2" aria-label="Görünüm ayarları" title="Görünüm (A)"></button>
+  </div>
+  <div class="chrome" id="bot"><div>
+    <div class="a"><button class="ib" id="bPrevC" aria-label="Önceki bölüm"></button><input type="range" id="seek" min="0" max="1000" aria-label="Kitaptaki yer"><button class="ib" id="bNextC" aria-label="Sonraki bölüm"></button></div>
+    <div class="z"><button id="bGo"></button><span id="zL"></span></div>
+  </div></div>
+  <dialog id="dToc" class="side" aria-label="Kitapta"><div class="tabs" role="tablist"><button role="tab" data-tab="0">İçindekiler</button><button role="tab" data-tab="1">Notlarım</button><button role="tab" data-tab="2">Ara</button><button class="ib" data-x aria-label="Kapat"></button></div><div id="tocList"></div><div id="findBox"><div class="in"><input type="search" id="fq" placeholder="Kelime ya da cümle" aria-label="Kitapta aranacak metin" enterkeyhint="search"></div><div id="fList"></div></div></dialog>
+</section>
+<div id="sel" role="toolbar" aria-label="Seçili metin" hidden></div>
+<div id="warm"></div><div id="dim"></div>
+<div id="toast" role="status" hidden></div>
+
+<!-- ================= Pencereler ================= -->
+<style>
+dialog{border:0;color:var(--ink);background:var(--panel);padding:0;max-width:none;max-height:none;box-shadow:0 10px 40px #0006}
+dialog::backdrop{background:#0006}
+dialog>header{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 4px 20px;position:sticky;top:0;background:var(--panel);z-index:2}
+dialog h2{font:700 20px/1.2 Literata,Georgia,serif;margin:0}
+dialog .in{padding:6px 20px 22px}
+.mid{width:min(460px,calc(100vw - 28px));border-radius:16px;margin:auto;max-height:86dvh;overflow:auto}
+.side{width:min(430px,100vw);height:100%;margin:0 0 0 auto;overflow:auto;overscroll-behavior:contain}
+.desk #dToc[open]{position:static;width:316px;margin:0;box-shadow:none;border-right:1px solid var(--line);height:auto}
+.desk .li{padding-block:8px;font-size:15px}
+#findBox .in{padding:12px 16px 8px}
+#dLook{position:fixed;z-index:30;inset:auto 0 0 0;width:100%;max-height:62dvh;overflow:auto;border-radius:18px 18px 0 0;margin:0;border-top:1px solid var(--line);padding-bottom:var(--sb)}
+#dNote{position:fixed;z-index:30;inset:auto 0 0 0;width:min(640px,100%);margin:0 auto;max-height:52dvh;overflow:auto;border-radius:18px 18px 0 0;border-top:3px solid var(--acc);padding-bottom:var(--sb)}
+#dNote .in{font-family:var(--rf);font-size:calc(var(--rs)*.92);line-height:1.5;padding-top:14px}#dNote p{margin:0 0 .6em}
+@media(min-width:760px){#dLook{padding:0;inset:60px 16px auto auto;width:370px;max-height:calc(100dvh - 84px);border-radius:16px;border:1px solid var(--line)}#dNote{bottom:44px;border-radius:14px}}
+.f{padding:12px 0;border-top:1px solid var(--line)}.f:first-child{border:0;padding-top:4px}
+.f>label,.f>b{display:flex;justify-content:space-between;font-weight:600;font-size:15px}
+.f output{font-weight:400;color:var(--soft);font-variant-numeric:tabular-nums}
+#themes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+#themes button{height:52px;border-radius:10px;font-size:14px;font-weight:600;border:1.5px solid var(--line)}
+#themes button[aria-pressed=true],.seg button[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:1px}
+.cust{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.cust label{display:flex;align-items:center;gap:10px;font-size:14px}
+input[type=color]{width:44px;height:44px;border:1.5px solid var(--line);border-radius:10px;padding:3px;background:none;flex:none}
+#ratio{font-size:13px;margin:8px 0 0;color:var(--soft)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:8px}
+.seg button{min-height:44px;border-radius:10px;border:1.5px solid var(--line);font-size:14px;line-height:1.2;padding:4px}
+.seg.two{grid-auto-flow:row;grid-template-columns:1fr 1fr}
+.tabs{display:flex;gap:2px;padding:calc(4px + var(--st)) 6px 0 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+.tabs button[role=tab]{min-height:46px;padding:0 10px;border-bottom:3px solid transparent;font-weight:600}.tabs .ib{margin-left:auto}
+.tabs button[aria-selected=true]{border-color:var(--acc)}
+.li{display:block;width:100%;text-align:left;padding:11px 20px;border-bottom:1px solid var(--line);line-height:1.35}
+.li:hover{background:var(--line)}.li[aria-current]{font-weight:700;color:var(--acc)}
+.li small{display:block;color:var(--soft);font-weight:400;font-size:13px;margin-top:3px}
+.li em.h{font-style:normal;font-weight:700;color:var(--acc)}
+.nt{display:grid;grid-template-columns:minmax(0,1fr) 44px;border-bottom:1px solid var(--line);align-items:center}.nt .li{border:0;padding-right:4px}
+.nt .li::before{content:"";float:left;width:10px;height:10px;border-radius:50%;background:var(--m,var(--acc));margin:6px 9px 0 0}
+.none{padding:20px;color:var(--soft);margin:0}
+.stack2{display:grid;gap:12px}.stack2 label{font-weight:600;font-size:15px;display:grid;gap:5px}
+#dBusy .bar{margin:14px 0 6px}
+#dSet p,#dSet ol{font-size:15px;margin:6px 0 12px}#dSet ol{padding-left:22px}#dSet a{color:var(--acc)}
+#keys{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:8px 0 0;font-size:14px}#keys dt{font-weight:600}#keys dd{margin:0;color:var(--soft)}
+body:not(.desk) #sKeys{display:none}
+</style>
+<dialog id="dLook" aria-labelledby="hLook"><header><h2 id="hLook">Görünüm</h2><button class="ib" data-x aria-label="Kapat"></button></header><div class="in">
+  <div class="f"><b>Tema</b><div id="themes"></div>
+    <div class="cust"><label><input type="color" id="cBg">Zemin rengi</label><label><input type="color" id="cInk">Yazı rengi</label></div><p id="ratio"></p></div>
+  <div class="f"><b>Yazı tipi</b><div class="seg two" id="fonts"></div></div>
+  <div class="f"><label for="rSize">Yazı boyutu <output></output></label><input type="range" id="rSize" min="13" max="34" step="1"></div>
+  <div class="f"><label for="rLine">Satır aralığı <output></output></label><input type="range" id="rLine" min="1.2" max="2.2" step="0.05"></div>
+  <div class="f"><label for="rWide">Satır genişliği <output></output></label><input type="range" id="rWide" min="60" max="100" step="2"></div>
+  <div class="f"><b>Paragraf</b><div class="seg" id="paras"></div></div>
+  <div class="f"><b>Hizalama</b><div class="seg" id="aligns"></div></div>
+  <div class="f"><b>Okuma biçimi</b><div class="seg" id="modes"></div></div>
+  <div class="f"><label for="rDim">Ekranı karart <output></output></label><input type="range" id="rDim" min="0" max="70" step="5"></div>
+  <div class="f"><label for="rWarm">Sıcak ışık <output></output></label><input type="range" id="rWarm" min="0" max="60" step="5"></div>
+  <button class="btn o" id="bReset">Varsayılana dön</button>
+</div></dialog>
+<dialog id="dNote" aria-label="Dipnot"><div class="in"></div></dialog>
+<dialog id="dGo" class="mid" aria-labelledby="hGo"><header><h2 id="hGo">Sayfaya git</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="goForm"><label><span id="goL"></span><input type="number" id="goN" min="1" inputmode="numeric"></label><button class="btn">Git</button></form></dialog>
+<dialog id="dMark" class="mid" aria-labelledby="hMark"><header><h2 id="hMark">Not</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="markForm"><p id="mText" style="margin:0;max-height:22dvh;overflow:auto"></p><label>Notun<textarea id="mNote" rows="4"></textarea></label><div class="row"><button class="btn">Kaydet</button><button class="btn o" type="button" id="mDel">Vurguyu sil</button></div></form></dialog>
+<dialog id="dBook" class="mid" aria-labelledby="hBook"><header><h2 id="hBook">Kitap bilgileri</h2><button class="ib" data-x aria-label="Kapat"></button></header><form class="in stack2" id="bookForm"><label>Ad<input type="text" id="kT"></label><label>Yazar<input type="text" id="kA"></label><label>Raf<input type="text" id="kS" list="shelves" placeholder="Örneğin Warhammer"></label><datalist id="shelves"></datalist><p id="kI" style="margin:0;color:var(--soft);font-size:14px"></p><div class="row"><button class="btn">Kaydet</button><button class="btn o" type="button" id="kUp" hidden>Şimdi eşitle</button><button class="btn o" type="button" id="kDel">Kitabı sil</button></div></form></dialog>
+<dialog id="dAdd" class="mid" aria-labelledby="hAdd"><header><h2 id="hAdd">Kitap ekle</h2><button class="ib" data-x aria-label="Kapat"></button></header><div class="in stack2"><button class="btn" id="aFile">Dosya seç (EPUB, PDF, TXT, HTML)</button><form class="stack2" id="pasteForm"><label>Ya da metin yapıştır<textarea id="pX" rows="7" placeholder="Web romanı bölümü, makale, ne istersen"></textarea></label><label>Başlık<input type="text" id="pT"></label><button class="btn o">Metni ekle</button></form></div></dialog>
+<dialog id="dSet" class="mid" aria-labelledby="hSet"><header><h2 id="hSet">Ayarlar</h2><button class="ib" data-x aria-label="Kapat"></button></header><div class="in">
+  <div class="f" id="sSync"><b>Telefon ve bilgisayarı eşitle</b><p id="gState"></p>
+    <div id="gOff"><p>Kaldığın yer ve notların kendi GitHub hesabındaki gizli bir Gist'te birleşir. Kitap dosyaları gönderilmez; aynı dosyayı iki cihaza da ekle, gerisi kendiliğinden tutar.</p><ol><li><a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Okuyucu" target="_blank" rel="noopener">GitHub'da anahtar oluştur</a>. Yalnız <b>gist</b> izni seçili kalsın.</li><li>Anahtarı buraya yapıştır, öbür cihazda da aynısını yap.</li></ol><form id="gForm" class="stack2"><input type="password" id="gTok" placeholder="ghp_…" aria-label="GitHub anahtarı" autocomplete="off"><button class="btn">Bağla</button></form></div>
+    <div id="gOn" class="row"><button class="btn" id="gNow">Şimdi eşitle</button><button class="btn o" id="gBye">Bağlantıyı kes</button></div></div>
+  <div class="f"><b>Yedek</b><p>Bütün kitapların, yerlerin ve notların tek dosyada. Öbür cihaza kitap taşımak için de kullanabilirsin.</p><div class="row"><button class="btn o" id="bkMake">Yedek al</button><button class="btn" id="bkSave" hidden>Dosyayı kaydet</button><button class="btn o" id="bkLoad">Geri yükle</button><input type="file" id="bkFile" hidden accept=".zip,application/zip"></div></div>
+  <div class="f" id="sHome" hidden><b>Ana ekrana ekle</b><p>Safari'de Paylaş düğmesine bas, <b>Ana Ekrana Ekle</b>'yi seç. İnternetsiz açılır, kitapların telefonda kalır.</p></div>
+  <div class="f" id="sFolder" hidden><b>Kitaplık klasörü</b><p>Kitapların bu bilgisayarda duruyor.</p><button class="btn o" id="bFolder">Klasörü aç</button></div>
+  <div class="f" id="sKeys"><b>Kısayollar</b><dl id="keys"></dl></div>
+</div></dialog>
+<dialog id="dBusy" class="mid" aria-labelledby="hBusy"><div class="in" style="padding-top:20px"><h2 id="hBusy">Kitap hazırlanıyor</h2><div class="bar"><i style="width:0"></i></div><p style="margin:0;font-size:14px;color:var(--soft)"></p></div></dialog>
+
+<script src="lib/jszip.min.js" defer></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

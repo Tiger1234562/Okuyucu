@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Okuyucu",
+  "version": "0.1.0",
+  "identifier": "com.tiger.okuyucu",
+  "build": { "frontendDist": "../dist" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Okuyucu",
+        "width": 1240,
+        "height": 820,
+        "minWidth": 420,
+        "minHeight": 520,
+        "center": true,
+        "dragDropEnabled": false,
+        "backgroundColor": "#c6c5c1"
+      }
+    ],
+    "security": {
+      "dangerousDisableAssetCspModification": ["style-src"],
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost https://api.github.com https://gist.githubusercontent.com; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Tiger",
+    "shortDescription": "E-kitap okuyucu",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "fileAssociations": [{ "ext": ["epub"], "name": "EPUB kitap", "role": "Viewer" }],
+    "windows": { "nsis": { "installMode": "currentUser", "languages": ["Turkish", "English"] } }
+  }
+}

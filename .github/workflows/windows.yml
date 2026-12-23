@@ -1,0 +1,50 @@
+name: Windows kurulumu
+
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", "index.html", "*.js", "lib/**", "fonts/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "desktop/src-tauri -> target"
+      - run: npm ci
+      - run: node prepare.mjs
+      - name: Rust testleri
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Sürüm numarası
+        shell: bash
+        run: node -e "const f='src-tauri/tauri.conf.json',fs=require('fs'),c=JSON.parse(fs.readFileSync(f));c.version='0.2.${{ github.run_number }}';fs.writeFileSync(f,JSON.stringify(c,null,2))"
+      - name: Kurulumu derle
+        run: npx tauri build
+      - shell: bash
+        run: cp "$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)" "$GITHUB_WORKSPACE/Okuyucu-Setup.exe"
+      - name: Yayınla
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete windows -y --cleanup-tag || true
+          gh release create windows Okuyucu-Setup.exe --title "Okuyucu, Windows (0.2.${{ github.run_number }})" --target "${{ github.sha }}" --latest \
+            --notes "Okuyucu-Setup.exe dosyasını indir ve çalıştır. Windows 'bilinmeyen yayıncı' derse: Ek bilgi → Yine de çalıştır."
