@@ -1,0 +1,26 @@
+name: Deneme
+on:
+  push:
+    branches: [guncelleme-deneme]
+jobs:
+  d:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          curl.exe -sfL -o eski.exe https://github.com/Tiger1234562/Okuyucu/releases/download/windows/Okuyucu-Setup.exe
+          Start-Process .\eski.exe -ArgumentList '/S' -Wait
+          $d="$env:LOCALAPPDATA\Okuyucu"; $a=(Get-ChildItem $d | % Name) -join ','
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333'
+          Start-Process "$d\okuyucu.exe"; Start-Sleep 15
+          $p=(Get-Process | ? { $_.Name -match 'okuyucu|webview' } | % { "$($_.Name):$($_.Id):$($_.MainWindowTitle)" }) -join ','
+          $c=(Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe'" | select -First 1).CommandLine
+          $j=curl.exe -s http://127.0.0.1:9333/json; $n=(netstat -ano | Select-String 9333) -join ' '
+          $r=(Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application" -EA SilentlyContinue | % Name) -join ','
+          $s=(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Okuyucu' -EA SilentlyContinue | Out-String) -replace "`r?`n",' '
+          echo "::error title=1::dosya $a | surec $p | webview $r"
+          echo "::error title=2::$c"
+          echo "::error title=3::$n json $(($j -join ' '))"
+          echo "::error title=4::$s"
+          exit 1
