@@ -14,4 +14,4 @@ jobs:
         with:
           node-version: 22
       - run: pip install playwright && playwright install --with-deps webkit
-      - run: python3 tests/webkit.py
+      - run: TUR=12 python3 tests/webkit.py
