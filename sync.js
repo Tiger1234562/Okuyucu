@@ -3,7 +3,8 @@
 import * as D from './store.js';
 import { learn } from './stats.js';
 
-const NAME = 'Okuyucu eşitleme', FILE = 'okuyucu.json', API = 'https://api.github.com';
+const NAME = 'Okuyucu eşitleme', FILE = 'okuyucu.json', FILE2 = 'defter.json', // kişiler ve seriler ayrı: henüz güncellenmemiş öbür cihaz okuyucu.json'u kendi bildiği alanlarla yeniden yazar
+   API = 'https://api.github.com';
 const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { } } };
 export const G = { on: false, state: 'kapalı', at: 0, others: [], err: '' };
 let token = '', gist = '', last = '', busy = false, again = false, timer, changed = () => { };
@@ -21,9 +22,17 @@ async function find() {
   return (await gh('/gists', { method: 'POST', body: JSON.stringify({ description: NAME, public: false, files: { [FILE]: { content: '{"v":1}' } } }) })).id;
 }
 async function read() {
-  const f = (await gh('/gists/' + gist)).files?.[FILE]; if (!f) return {};
-  const t = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
-  try { return JSON.parse(t) || {}; } catch { throw new Error('Eşitleme dosyası bozuk, üzerine yazmadım.'); }
+  const l = (await gh('/gists/' + gist)).files || {}, one = async f => {
+    if (!f) return {}; const t = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+    try { return JSON.parse(t) || {}; } catch { throw new Error('Eşitleme dosyası bozuk, üzerine yazmadım.'); }
+  };
+  return [await one(l[FILE]), await one(l[FILE2])];
+}
+/** Kişiler ve seriler: daha yenisi kalır, silinen kişi silinmiş kalır. */
+export function mergeDefter(a, b, del = {}) {
+  const out = { v: 1, k: { ...a.k }, s: { ...a.s } };
+  for (const p of ['k', 's']) for (const id in b[p]) if (!(out[p][id]?.u >= b[p][id].u)) out[p][id] = b[p][id];
+  for (const id in out.k) if (del[id] >= out.k[id].u) delete out.k[id]; return out;
 }
 
 /** İki tarafı birleştirir: her yer ve not için daha yeni olan kalır, silinenler silinmiş kalır. */
@@ -46,9 +55,12 @@ export async function sync() {
   busy = true; clearTimeout(timer); timer = 0; G.state = 'eşitleniyor'; changed();
   try {
     if (!gist) { gist = await find(); ls.set('ok.gist', gist); }
-    const far = await read(), all = merge(far, D.exportState());
+    const [far, far2] = await read(), all = merge(far, D.exportState()), files = {};
     await D.importState(all);
-    if (json(all) !== json({ v: 1, books: {}, pos: {}, marks: {}, del: {}, stats: {}, ...far })) await gh('/gists/' + gist, { method: 'PATCH', body: JSON.stringify({ files: { [FILE]: { content: JSON.stringify(all) } } }) });
+    const def = mergeDefter(far2, D.exportDefter(), all.del); await D.importDefter(def);
+    if (json(all) !== json({ v: 1, books: {}, pos: {}, marks: {}, del: {}, stats: {}, ...far })) files[FILE] = { content: JSON.stringify(all) };
+    if (json(def) !== json({ v: 1, k: {}, s: {}, ...far2 })) files[FILE2] = { content: JSON.stringify(def) };
+    if (Object.keys(files).length) await gh('/gists/' + gist, { method: 'PATCH', body: JSON.stringify({ files }) });
     G.state = 'eşit'; G.at = Date.now(); G.err = ''; for (const id in all.books) learn(id, all.books[id].t);
     G.others = Object.entries(all.books || {}).filter(([id]) => !D.S.books.has(id)).map(([id, b]) => ({ id, ...b, p: all.pos[id]?.p || 0 }));
   } catch (e) {

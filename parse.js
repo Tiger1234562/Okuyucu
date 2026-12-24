@@ -90,6 +90,9 @@ async function epub(buf, say) {
     throw new Error('Bu EPUB kopya korumalı (DRM), açılamıyor.');
 
   const book = { title: all(opf, 'title')[0]?.textContent.trim(), author: all(opf, 'creator').map(e => e.textContent.trim()).join(', '), chapters: [], toc: [], notes: {}, imgs: {} };
+  const metas = all(opf, 'meta'), val = m => (m?.getAttribute('content') || m?.textContent || '').trim(), col = metas.find(m => m.getAttribute('property') === 'belongs-to-collection' && !metas.some(x => x.getAttribute('refines') === '#' + m.id && x.getAttribute('property') === 'collection-type' && val(x) !== 'series'));
+  const ser = val(metas.find(m => m.getAttribute('name') === 'calibre:series')) || val(col), no = parseFloat(val(metas.find(m => m.getAttribute('name') === 'calibre:series_index')) || (col?.id && val(metas.find(m => m.getAttribute('refines') === '#' + col.id && m.getAttribute('property') === 'group-position'))));
+  if (ser) book.seri = { s: ser.slice(0, 80), i: Number.isFinite(no) ? no : null };
   const man = {}; for (const i of all(opf, 'item')) man[i.getAttribute('id')] = { p: resolve(opfPath, i.getAttribute('href') || ''), type: i.getAttribute('media-type') || '', prop: i.getAttribute('properties') || '' };
   const spine = all(opf, 'itemref').map(r => man[r.getAttribute('idref')]).filter(Boolean);
   const idx = {}; spine.forEach((s, i) => idx[s.p] ??= i);

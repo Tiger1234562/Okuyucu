@@ -43,7 +43,7 @@ export const secret = {
   set: async v => { if (T) return invoke('token_set', { token: v }); try { v ? localStorage.setItem('ok.tok', v) : localStorage.removeItem('ok.tok'); } catch { } },
 };
 
-export const S = { books: new Map(), marks: new Map(), stats: new Map(), cloud: null, assets: null, state: 'yerel' };
+export const S = { books: new Map(), marks: new Map(), stats: new Map(), kisi: new Map(), seri: {},  cloud: null, assets: null, state: 'yerel' };
 export const dev = /iPhone|iPad|Android/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)) ? 'telefon' : 'bilgisayar';
 let changed = () => { }, wrote = () => { };
 export const onWrite = f => wrote = f; // eşitleme buradan haber alır
@@ -59,7 +59,7 @@ export async function start(onChange) {
     try { const p = JSON.parse(localStorage.getItem('ok.p.' + b.id)); if (p?.at > (b.pos?.at || 0)) b.pos = p; } catch { }
     S.books.set(b.id, b);
   }
-  for (const m of marks) S.marks.set(m.id, m); for (const r of stats) if (r?.id && r.b) S.stats.set(r.id, r);
+  for (const m of marks) m.k === 'kisi' ? S.kisi.set(m.id, m) : m.k === 'seri' ? S.seri = m.m || {} : S.marks.set(m.id, m); for (const r of stats) if (r?.id && r.b) S.stats.set(r.id, r);
   changed('ilk');
   navigator.storage?.persist?.().catch(() => { });
   cloudStart().catch(e => console.warn('eşitleme', e));
@@ -118,9 +118,9 @@ export const posOf = b => { const r = waiting.get(b.id); return r && (r.at || 0)
 
 /* --- kitaplar --- */
 export async function addBook(id, book, file) {
-  const { chapters, cover } = book;
-  const meta = { id, title: book.title, author: book.author || '', kind: book.kind, cover: cover || '', n: chapters.reduce((a, c) => a + c.n, 0), pages: book.pdf || 0, scan: !!book.scan, added: Date.now(), demo: !!book.demo };
-  const { cover: _, ...body } = book;
+  const { chapters, cover, seri } = book;
+  const meta = { id, title: book.title, author: book.author || '', kind: book.kind, cover: cover || '', n: chapters.reduce((a, c) => a + c.n, 0), pages: book.pdf || 0, scan: !!book.scan, added: Date.now(), demo: !!book.demo, ...(seri && { seri }) };
+  const { cover: _, seri: _s, ...body } = book;
   await local.put('body', id, body); if (file) await local.put('file', id, file);
   S.books.set(id, meta); await local.put('meta', id, meta);
   changed('kitaplar'); wrote();
@@ -175,12 +175,12 @@ export async function removeBook(id) {
 
 /** Öbür cihazdan gelen kitap. Okuma yeri ve notlar eşitlemeden gelir. */
 export async function receive(m, d, file) {
-  const b = { ...only(m, ['id', 'author', 'cover', 'n', 'pages', 'scan', 'shelf']), title: String(m.title || 'Adsız'), author: String(m.author || ''), kind: ['pdf', 'epub', 'txt', 'html'].includes(m.kind) ? m.kind : 'txt', added: Date.now() };
+  const b = { ...only(m, ['id', 'author', 'cover', 'n', 'pages', 'scan', 'shelf', 'seri']), title: String(m.title || 'Adsız'), author: String(m.author || ''), kind: ['pdf', 'epub', 'txt', 'html'].includes(m.kind) ? m.kind : 'txt', added: Date.now() };
   await saveBody(b.id, d); if (file) await local.put('file', b.id, file); S.books.set(b.id, b); await local.put('meta', b.id, b); changed('kitaplar'); wrote(); return b;
 }
 /** Göndermek için kitabın tamamı. */
 export async function whole(id) { const b = S.books.get(id); if (!b || b.demo) return null; const { synced, tried, err, asset, pdfAsset, pos, ...meta } = b; return { meta, body: bare(await body(id)), file: b.kind === 'pdf' ? await pdfFile(id).catch(() => null) : null }; }
-const bare = d => ({ ...d, chapters: d.chapters.map(({ x, y, ...c }) => c) }); // arama önbelleği diske yazılmaz
+const bare = d => ({ ...d, chapters: d.chapters.map(({ x, y, kn, ...c }) => c) }); // arama önbelleği diske yazılmaz
 export const saveBody = (id, d) => local.put('body', id, bare(d));
 export const keepMark = m => { S.marks.set(m.id, m); return local.put('marks', m.id, m); }; // yalnız bu cihazda, eşitlemeyi uyandırmadan
 
@@ -215,6 +215,24 @@ export async function delMark(id) {
   if (S.cloud && m?.synced) S.cloud.doc('marks/' + id).delete().catch(() => { });
 }
 
+/* --- karakter defteri ve seriler: marks deposunda durur (k: kisi / seri), Gist'te ayrı dosyada gider --- */
+export async function saveKisi(p) {
+  p = { ...p, id: p.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 8), k: 'kisi', u: Date.now() }; delete gone[p.id];
+  S.kisi.set(p.id, p); await local.put('marks', p.id, p); changed('kisi'); wrote(); return p;
+}
+export async function delKisi(id) { S.kisi.delete(id); await local.del('marks', id); gone[id] = Date.now(); keepGone(); changed('kisi'); wrote(); }
+const keepSeri = () => local.put('marks', 'seriler', { id: 'seriler', k: 'seri', m: S.seri });
+/** s boşsa "seri değil" demektir; kitap silinse de kalır, kişiler seriyi bulabilsin. */
+export async function setSeri(id, s, i) { S.seri[id] = { s, i, u: Date.now() }; await keepSeri(); changed('kitaplar'); wrote(); }
+const KISI = ['b', 'ad', 'al', 'n', 's', 'u'];
+export const exportDefter = () => ({ v: 1, k: Object.fromEntries([...S.kisi.values()].filter(p => p.b !== 'rehber').map(p => [p.id, only(p, KISI)])), s: { ...S.seri } });
+export async function importDefter(far) {
+  const hex = /^[a-z0-9]{4,40}$/; let n = 0, m = 0;
+  for (const id in far?.k) { const r = far.k[id]; if (!hex.test(id) || !hex.test(r?.b) || !Number.isFinite(r.u) || !r.ad || (S.kisi.get(id)?.u || 0) >= r.u || (gone[id] || 0) >= r.u) continue; const p = { id, k: 'kisi', b: r.b, u: r.u, ad: String(r.ad), al: String(r.al || ''), n: String(r.n || ''), s: String(r.s || '') }; S.kisi.set(id, p); await local.put('marks', id, p); n++; }
+  for (const id in far?.s) { const r = far.s[id]; if (!hex.test(id) || !Number.isFinite(r?.u) || (S.seri[id]?.u || 0) >= r.u) continue; S.seri[id] = { s: String(r.s || ''), i: Number.isFinite(r.i) ? r.i : null, u: r.u }; m++; }
+  if (m) { await keepSeri(); changed('kitaplar'); } if (n) changed('kisi');
+}
+
 /* --- Gist eşitlemesi için özet (sync.js) --- */
 const POS = ['c', 'o', 'p', 'at', 'dev', 'pg', 'done'], MARK = ['b', 'c', 's', 'e', 't', 'k', 'n', 'at', 'u', 'pg', 'ct', 'sp'];
 const only = (o, ks) => { const r = {}; for (const k of ks) if (o[k] !== undefined && o[k] !== '') r[k] = o[k]; return r; };
@@ -235,7 +253,7 @@ export async function importState(all) {
     const r = all.marks[id], m = S.marks.get(id); if (!hex.test(id) || !hex.test(r?.b) || ![r.c, r.s, r.e].every(Number.isFinite) || m && (m.u || m.at || 1) >= r.u) continue;
     const n = { ...only(r, MARK), t: String(r.t || ''), n: String(r.n || ''), id }; S.marks.set(id, n); await local.put('marks', id, n); notes = true;
   }
-  for (const id in all.del) { const m = S.marks.get(id); gone[id] = Math.max(gone[id] || 0, all.del[id]); if (m && (m.u || 1) <= all.del[id]) { S.marks.delete(id); await local.del('marks', id); notes = true; } }
+  for (const id in all.del) { const m = S.marks.get(id); gone[id] = Math.max(gone[id] || 0, all.del[id]); if (m && (m.u || 1) <= all.del[id]) { S.marks.delete(id); await local.del('marks', id); notes = true; } if (S.kisi.has(id) && S.kisi.get(id).u <= all.del[id]) { S.kisi.delete(id); await local.del('marks', id); notes = true; } }
   keepGone(); if (notes) changed('notlar'); if (await mergeStats(all.stats)) changed('istatistik'); changed('kitaplar');
 }
 
@@ -247,7 +265,7 @@ export async function backup(say) {
     z.file(`meta/${b.id}.json`, JSON.stringify(m)); z.file(`body/${b.id}.json`, JSON.stringify(await body(b.id)));
     const f = b.kind === 'pdf' && await pdfFile(b.id).catch(() => null); if (f) z.file(`file/${b.id}.pdf`, f, { compression: 'STORE' });
   }
-  z.file('notlar.json', JSON.stringify([...S.marks.values()].map(({ synced, ...m }) => m))); z.file('istatistik.json', JSON.stringify(exportState().stats)); z.file('okuyucu.txt', 'Okuyucu yedeği, sürüm 1');
+  z.file('notlar.json', JSON.stringify([...S.marks.values()].map(({ synced, ...m }) => m))); z.file('istatistik.json', JSON.stringify(exportState().stats)); z.file('defter.json', JSON.stringify(exportDefter())); z.file('okuyucu.txt', 'Okuyucu yedeği, sürüm 1');
   say('Sıkıştırılıyor', .95);
   return z.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
 }
@@ -261,5 +279,6 @@ export async function restore(buf, say) {
     const x = { ...m, ...old, id, pos }; S.books.set(id, x); await local.put('meta', id, x);
   }
   const marks = {}; for (const m of JSON.parse(await z.file('notlar.json')?.async('text') || '[]')) marks[m.id] = { ...m, u: m.u || m.at || 1 };
+  await importDefter(JSON.parse(await z.file('defter.json')?.async('text') || '{}'));
   await importState({ marks, stats: JSON.parse(await z.file('istatistik.json')?.async('text') || '{}') }); changed('kitaplar'); wrote(); return ms.length;
 }

@@ -4,6 +4,7 @@ import * as Y from './sync.js';
 import * as T from './stats.js';
 import * as X from './text.js';
 import * as P from './gonder.js';
+import * as K from './defter.js';
 const low = X.low;
 
 const APP = !!D.T, ART = !APP && !!window.claude?.use; // Windows uygulaması / claude.ai içi; ikisi de değilse web uygulaması (iPhone)
@@ -39,7 +40,7 @@ const THEMES = [ // ad, zemin, yazı, vurgu, gece mi
   ['Koyu gri', '#2a2b2d', '#c6c4bf', '#e58a72', 1], ['Sepya gece', '#2b241c', '#cfbd9f', '#e09a5b', 1], ['Lacivert', '#1c2530', '#bcc7d2', '#e8a07a', 1], ['Siyah', '#000000', '#a3a19d', '#d9775f', 1]];
 const FONTS = [['Literata', "Literata,Georgia,serif"], ['Merriweather', "Merriweather,Georgia,serif"], ['Open Sans', "'Open Sans',system-ui,sans-serif"], ['Atkinson', "'Atkinson Hyperlegible Next',system-ui,sans-serif"]];
 const phone = () => innerWidth < 760;
-const DEF = () => ({ t: matchMedia('(prefers-color-scheme:dark)').matches ? 4 : 0, day: 0, night: 4, bg: '#9b9a97', ink: '#0e0e0e', font: 0, size: phone() ? 19 : 20, line: 1.6, wide: phone() ? 88 : 84, para: 0, al: 0, mode: 'page', dim: 0, warm: 0, auto: 0, awake: 1, terms: 1, rule: 0, ruleN: 1 });
+const DEF = () => ({ t: matchMedia('(prefers-color-scheme:dark)').matches ? 4 : 0, day: 0, night: 4, bg: '#9b9a97', ink: '#0e0e0e', font: 0, size: phone() ? 19 : 20, line: 1.6, wide: phone() ? 88 : 84, para: 0, al: 0, mode: 'page', dim: 0, warm: 0, auto: 0, awake: 1, terms: 1, recap: 3, rule: 0, ruleN: 1 });
 let V = { ...DEF(), ...ls.get('ok.look', {}) };
 const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
 const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
@@ -59,11 +60,12 @@ function look(keep = true) {
   $('cBg').value = t.bg; $('cInk').value = t.ink; const k = ratio(t.bg, t.ink);
   $('ratio').textContent = k < 4.5 ? `Kontrast ${k.toFixed(1)}. Yazı zemine karışıyor, uzun okumada gözü yorar.` : k > 15 ? `Kontrast ${k.toFixed(1)}. Çok sert, parlama yapabilir.` : `Kontrast ${k.toFixed(1)}. Rahat okunur.`;
   const press = (box, i) => [...box.children].forEach((b, j) => b.setAttribute('aria-pressed', i === j));
-  press($('fonts'), V.font); press($('paras'), V.para); press($('aligns'), V.al); press($('modes'), ['page', 'scroll', 'orig'].indexOf(V.mode)); press($('autos'), V.auto); press($('awakes'), V.awake ? 0 : 1); press($('termsS'), V.terms ? 0 : 1); press($('rules'), V.rule); press($('ruleNs'), V.ruleN - 1); $('ruleNs').hidden = !V.rule;
+  press($('fonts'), V.font); press($('paras'), V.para); press($('aligns'), V.al); press($('modes'), ['page', 'scroll', 'orig'].indexOf(V.mode)); press($('autos'), V.auto); press($('awakes'), V.awake ? 0 : 1); press($('termsS'), V.terms ? 0 : 1); press($('recaps'), RECAP.indexOf(V.recap)); press($('rules'), V.rule); press($('ruleNs'), V.ruleN - 1); $('ruleNs').hidden = !V.rule;
   for (const [id, k2, f] of RANGES) { const e = $(id); e.value = V[k2]; e.style.setProperty('--f', (e.value - e.min) / (e.max - e.min) * 100 + '%'); e.closest('.f').querySelector('output').textContent = f(V[k2]); }
   ls.set('ok.look', V);
   if (R.b && keep) R.orig() ? drawPages() : layout();
 }
+const RECAP = [3, 7, 0];
 const RANGES = [['rSize', 'size', v => v + ' px'], ['rLine', 'line', v => (+v).toFixed(2)], ['rWide', 'wide', v => '%' + v], ['rDim', 'dim', v => '%' + v], ['rWarm', 'warm', v => '%' + v]];
 $('themes').innerHTML = THEMES.map(([n, bg, ink]) => `<button style="background:${bg};color:${ink}">${n}</button>`).join('');
 [...$('themes').children].forEach((b, i) => b.onclick = () => setTheme(i));
@@ -82,6 +84,7 @@ seg('modes', ['Sayfa çevir', 'Kaydır', 'Özgün PDF'], i => setMode(['page', '
 seg('autos', ['Elle', 'Sistemle', 'Akşam 8, sabah 7'], i => { V.auto = i; ls.set('ok.autoLast', null); look(false); autoTheme(); });
 seg('awakes', ['Açık kalsın', 'Kendi kapansın'], i => { V.awake = i ? 0 : 1; look(false); awake(); });
 seg('termsS', ['Göster', 'Gizle'], i => { V.terms = i ? 0 : 1; look(false); if (R.b && !R.orig()) chapter(R.c, R.off); });
+seg('recaps', ['3 gün sonra', '1 hafta sonra', 'Kapalı'], i => { V.recap = RECAP[i]; look(false); });
 seg('rules', ['Kapalı', 'Bant', 'Çizgi', 'Karart'], i => { V.rule = i; look(false); ruler(); });
 seg('ruleNs', ['1 satır', '2 satır', '3 satır'], i => { V.ruleN = i + 1; look(false); ruler(); });
 let lookT; for (const [id, k] of RANGES) $(id).oninput = e => { V[k] = +e.target.value; clearTimeout(lookT); look(false); if (/size|line|wide/.test(k)) lookT = setTimeout(() => look(), 60); };
@@ -113,7 +116,7 @@ const cover = b => /^data:image\/(jpeg|png|webp);base64,/.test(b.cover || '') ? 
 const pct = b => { const o = D.posOf(b), p = o?.done ? 1 : o?.p || 0; return p > .995 ? 100 : Math.floor(p * 100); };
 const lastAt = b => D.posOf(b)?.at || b.added || 0;
 const NAV = [['all', 'Tüm kitaplar', 'all'], ['now', 'Okunuyor', 'now'], ['new', 'Başlanmadı', 'new'], ['ok', 'Bitenler', 'ok'], ['note', 'Notlarım', 'note'], ['stat', 'İstatistik', 'stat']];
-let sec = 'all', q = '', by = ls.get('ok.sort', 'at'), list = ls.get('ok.list', false);
+let sec = 'all', grp = '', q = '', by = ls.get('ok.sort', 'at'), list = ls.get('ok.list', false);
 const inSec = (b, s) => s === 'all' || (s === 'now' ? pct(b) > 0 && pct(b) < 100 : s === 'new' ? !pct(b) : s === 'ok' ? pct(b) === 100 : s === 'r:' + b.shelf);
 const when = t => { if (!t) return ''; const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return d <= 0 ? 'Bugün' : d === 1 ? 'Dün' : d < 7 ? d + ' gün önce' : new Date(t).toLocaleDateString('tr', { day: 'numeric', month: 'short', year: d > 300 ? 'numeric' : undefined }); };
 let down = null; // öbür cihazdan inen kitap: {id, msg, on}
@@ -121,26 +124,34 @@ const hid = ls.get('ok.hid', {}), hide = id => { hid[id] = 1; ls.set('ok.hid', h
 function shelf() {
   const all = [...S.books.values()].sort((a, b) => lastAt(b) - lastAt(a)), cur = all[0], shelves = [...new Set(all.map(b => b.shelf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr')), nn = [...S.marks.values()].filter(m => m.k !== 'ed' && S.books.has(m.b)).length;
   if (sec.startsWith('r:') && !shelves.includes(sec.slice(2))) sec = 'all';
+  const of = serOf(), gb = grp ? all.filter(b => of.get(b.id)?.k === grp).sort(K.inOrder(of)) : []; if (gb.length < 2 || sec === 'note' || sec === 'stat') grp = '';
   const item = (k, t, i, n) => `<button data-s="${esc(k)}"${k === sec ? ' aria-current="page"' : ''}>${ico(i)}<span>${esc(t)}</span><small>${n || ''}</small></button>`;
   const html = NAV.map(([k, t, i]) => item(k, t, i, k === 'note' ? nn : k === 'stat' ? 0 : all.filter(b => inSec(b, k)).length)).join('') + (shelves.length ? '<b>Raflar</b>' : '') + shelves.map(x => item('r:' + x, x, 'shelf', all.filter(b => b.shelf === x).length)).join('');
   put('nav', html); $('nav').hidden = !cur && !T.rows.size;
   $('sec').textContent = sec.startsWith('r:') ? sec.slice(2) : NAV.find(n => n[0] === sec)[1];
-  const notes = sec === 'note' && cur, stats = sec === 'stat'; $('empty').hidden = !!cur || stats; $('notes').hidden = !notes; $('stats').hidden = !stats; $('shelf').hidden = !cur || notes || stats; $('bar').classList.toggle('bos', !cur || notes || stats); $('now').hidden = !cur || sec !== 'all' || !!q;
+  const notes = sec === 'note' && cur, stats = sec === 'stat'; $('empty').hidden = !!cur || stats; $('notes').hidden = !notes; $('stats').hidden = !stats; $('shelf').hidden = !cur || notes || stats; $('bar').classList.toggle('bos', !cur || notes || stats); $('now').hidden = !cur || sec !== 'all' || !!q || !!grp; $('grp').hidden = !grp;
   $('bView').innerHTML = ico(list ? 'grid' : 'list'); $('bView').title = list ? 'Kapaklarla göster' : 'Liste olarak göster'; $('bView').setAttribute('aria-label', $('bView').title);
   if (stats) return statPage();
   const far = Y.G.others.filter(o => !hid[o.id] && !S.books.has(o.id)), can = P.able(), oth = $('others'); if (!cur) { if (oth.parentElement !== $('empty')) $('empty').prepend(oth); } else if (oth.nextElementSibling !== $('sync')) $('shelf').insertBefore(oth, $('sync')); // telefon boşken de görünsün
   put('others', far.length ? '<b>Öbür cihazında olup burada olmayanlar</b>' + far.map(o => { const on = down?.id === o.id; return `<div><span>${esc(o.t)}<small>${esc(on ? down.msg : o.p ? `%${Math.floor(o.p * 100)} okundu` : '')}</small></span>${on ? '<button class="btn o" data-stop>Vazgeç</button>' : (can ? `<button class="btn" data-get="${esc(o.id)}"${down ? ' disabled' : ''}>İndir</button>` : '') + `<button class="ib" data-hide="${esc(o.id)}" aria-label="${esc(o.t)} kitabını listeden kaldır">${ico('x')}</button>`}</div>`; }).join('') + `<p>${can ? `Kitap ${D.dev === 'telefon' ? 'bilgisayarından' : 'öbür cihazından'} gelir, orada Okuyucu açık olsun.` : 'Aynı dosyayı buraya da eklersen kaldığın yerden açılır.'}</p>` : '');
   if (!cur) return; if (notes) return allNotes();
   const spent = T.ofBook(cur.id).s, left = cur.n * (1 - (D.posOf(cur)?.p || 0));
-  put('now', `<div><button class="cov" data-open="${esc(cur.id)}" aria-label="${esc(cur.title)} kitabını aç">${cover(cur)}</button><div><h2>${esc(cur.title)}</h2><p>${esc(cur.author || KIND[cur.kind] || '')}</p><div class="bar"><i style="width:${pct(cur)}%"></i></div><p>%${pct(cur)}${cur.n && pct(cur) < 100 ? `, kalan yaklaşık ${dur(left, cur.id)}` : ''}</p>${spent >= 60 ? `<p>${fmt(spent)} okudun</p>` : ''}<button class="btn" data-open="${esc(cur.id)}">${pct(cur) === 100 ? 'Aç' : pct(cur) ? 'Devam et' : 'Okumaya başla'}</button></div></div>`);
+  put('now', `<div><button class="cov" data-open="${esc(cur.id)}" aria-label="${esc(cur.title)} kitabını aç">${cover(cur)}</button><div><h2>${esc(cur.title)}</h2><p>${esc(cur.author || KIND[cur.kind] || '')}</p>${of.get(cur.id) ? `<p>${esc(place(of.get(cur.id)))}</p>` : ''}<div class="bar"><i style="width:${pct(cur)}%"></i></div><p>%${pct(cur)}${cur.n && pct(cur) < 100 ? `, kalan yaklaşık ${dur(left, cur.id)}` : ''}</p>${spent >= 60 ? `<p>${fmt(spent)} okudun</p>` : ''}<button class="btn" data-open="${esc(cur.id)}">${pct(cur) === 100 ? 'Aç' : pct(cur) ? 'Devam et' : 'Okumaya başla'}</button>${pct(cur) === 100 && nextOf(cur) ? `<button class="btn o" data-open="${esc(nextOf(cur).id)}">Sıradaki: ${esc(nextOf(cur).title)}</button>` : pct(cur) && pct(cur) < 100 && !cur.scan ? `<button class="btn o" data-recap="${esc(cur.id)}">Nerede kalmıştım?</button>` : ''}</div></div>`);
   $('find').hidden = all.length < 5 && !q; const lq = q.toLocaleLowerCase('tr');
-  const l = all.filter(b => inSec(b, sec) && (!lq || (b.title + ' ' + b.author).toLocaleLowerCase('tr').includes(lq)));
+  let l = all.filter(b => inSec(b, sec) && (!lq || (b.title + ' ' + b.author + ' ' + (of.get(b.id)?.s || '')).toLocaleLowerCase('tr').includes(lq)));
   if (by === 'title') l.sort((a, b) => a.title.localeCompare(b.title, 'tr')); if (by === 'added') l.sort((a, b) => b.added - a.added);
+  if (grp) { l = gb; const n = gb.filter(b => pct(b) === 100).length, nx = gb.find(b => pct(b) < 100); put('grp', `<button class="btn o" data-grp="">${ico('left')}Bütün kitaplar</button><h2>${esc(of.get(gb[0].id).s)}</h2><p>${gb.length} kitap${n ? `, ${n === gb.length ? 'hepsi' : n + ' tanesi'} bitti` : ''}${nx ? `. Sırada: ${esc(nx.title)}` : ''}</p>`); }
+  const size = {}, done = {}; if (!grp && !lq) for (const b of l) { const s = of.get(b.id); if (s) size[s.k] = (size[s.k] || 0) + 1; }
   $('grid').className = list && desk() ? 'list' : '';
   const per = T.perBook();
-  put('grid', l.map(b => `<div class="bk"><button class="cov" data-open="${esc(b.id)}" aria-label="${esc(b.title)} kitabını aç">${cover(b)}</button><h3>${esc(b.title)}<small>${esc([b.author, KIND[b.kind], when(D.posOf(b)?.at), per[b.id]?.s >= 60 && fmt(per[b.id].s)].filter(Boolean).join(', '))}</small></h3><p>${pct(b) ? (pct(b) === 100 ? 'Bitti' : '%' + pct(b)) : 'Yeni'}${b.err ? ', eşitlenmedi' : ''}</p><button class="ib" data-more="${esc(b.id)}" aria-label="${esc(b.title)} seçenekleri">${ico('dots')}</button></div>`).join('') || `<p class="none">${q ? 'Bu aramaya uyan kitap yok.' : 'Burada henüz kitap yok.'}</p>`);
+  put('grid', l.map(b => { const s = of.get(b.id); if (!(size[s?.k] > 1)) return tile(b, s); if (done[s.k]) return ''; done[s.k] = 1; // seri: ilk görüldüğü yerde tek yığın
+    const bs = l.filter(x => of.get(x.id)?.k === s.k).sort(K.inOrder(of)), c = bs.find(x => pct(x) > 0 && pct(x) < 100) || bs.find(x => pct(x) < 100) || bs[0], n = bs.filter(x => pct(x) === 100).length;
+    return `<div class="bk yig"><button class="cov" data-grp="${esc(s.k)}" aria-label="${esc(s.s)} serisini aç, ${bs.length} kitap">${cover(c)}</button><h3>${esc(s.s)}<small>${esc([c.author, 'Seri'].filter(Boolean).join(', '))}</small></h3><p>${bs.length} kitap${n ? `, ${n} bitti` : ''}</p></div>`; }).join('') || `<p class="none">${q ? 'Bu aramaya uyan kitap yok.' : 'Burada henüz kitap yok.'}</p>`);
+  function tile(b, s) { return `<div class="bk"><button class="cov" data-open="${esc(b.id)}" aria-label="${esc(b.title)} kitabını aç">${cover(b)}</button><h3>${esc(b.title)}<small>${esc([b.author, KIND[b.kind], s && place(s), when(D.posOf(b)?.at), per[b.id]?.s >= 60 && fmt(per[b.id].s)].filter(Boolean).join(', '))}</small></h3><p>${grp && s?.i != null ? `${no(s.i)}. kitap, ${pct(b) === 100 ? 'bitti' : pct(b) ? '%' + pct(b) : 'yeni'}` : pct(b) === 100 ? 'Bitti' : pct(b) ? '%' + pct(b) : 'Yeni'}${b.err ? ', eşitlenmedi' : ''}</p><button class="ib" data-more="${esc(b.id)}" aria-label="${esc(b.title)} seçenekleri">${ico('dots')}</button></div>`; }
   $('sync').textContent = ART ? { 'yerel': 'Kitaplar yalnız bu cihazda saklanıyor.', 'bağlanıyor': 'Eşitleniyor…', 'eşit': 'Kitapların, yerin ve notların öbür cihazlarınla eşit.', 'kesildi': 'Şu an eşitlenemiyor. Okumaya devam edebilirsin, bağlantı gelince gönderilir.' }[S.state] : gistText(true);
 }
+const no = i => String(i).replace('.', ','), serOf = () => K.series([...S.books.values()].filter(b => !b.demo), S.seri), place = s => s.i != null ? `${s.s}, ${no(s.i)}. kitap` : s.s;
+function nextOf(b) { const of = serOf(), s = of.get(b.id); if (!s) return null; const bs = [...S.books.values()].filter(x => of.get(x.id)?.k === s.k).sort(K.inOrder(of)); return bs.slice(bs.indexOf(b) + 1).find(x => pct(x) < 100) || null; }
 function allNotes() {
   const by = {}; for (const m of S.marks.values()) if (m.k !== 'ed' && S.books.has(m.b)) (by[m.b] ||= []).push(m);
   put('notes', Object.entries(by).map(([id, ms]) => `<h3>${esc(S.books.get(id).title)}</h3>` + ms.sort((a, b) => a.c - b.c || a.s - b.s).map(m => `<button class="li" style="--m:${COL[m.k] || 'var(--acc)'}" data-note="${esc(m.id)}">${esc(m.t.slice(0, 400))}${m.n ? `<small><b>Not:</b> ${esc(m.n)}</small>` : ''}<small>${esc([m.k === 'bm' ? 'Yer imi' : '', m.ct, m.sp && 's. ' + m.sp].filter(Boolean).join(', '))}</small></button>`).join('')).join('') || '<p class="none">Henüz not yok. Okurken bir cümle seçip renk ver, burada toplanır.</p>');
@@ -179,27 +190,29 @@ $('stats').addEventListener('click', e => { const s = e.target.closest('[data-sp
 $('stats').addEventListener('pointerover', e => { const b = e.pointerType === 'mouse' && e.target.closest('[data-b]'); if (b) $('told').innerHTML = tell(statPage.bs[b.dataset.b]); });
 $('stats').addEventListener('pointerout', e => { if (e.pointerType === 'mouse' && e.target.closest('.cols') && !e.relatedTarget?.closest?.('.cols')) $('told').innerHTML = tell(statPage.bs[pickB ?? statPage.bs.length - 1]); });
 
-$('nav').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; sec = b.dataset.s; shelf(); $('body').scrollTop = 0; $('nav').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); };
+$('nav').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; sec = b.dataset.s; grp = ''; shelf(); $('body').scrollTop = 0; $('nav').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); };
 $('notes').onclick = async e => { const b = e.target.closest('[data-note]'), m = b && S.marks.get(b.dataset.note); if (!m) return; await openBook(m.b); jump({ c: m.c, o: m.s }); };
 $('bView').onclick = () => { list = !list; ls.set('ok.list', list); shelf(); };
 for (const id of ['q', 'q2']) $(id).oninput = e => { q = e.target.value.trim(); if (sec === 'note' || sec === 'stat') sec = 'all'; shelf(); };
 for (const id of ['sort', 'sort2']) { $(id).value = by; $(id).onchange = e => { by = e.target.value; ls.set('ok.sort', by); $('sort').value = $('sort2').value = by; shelf(); }; }
 const KIND = { pdf: 'PDF', epub: 'EPUB', txt: 'Metin', html: 'HTML' };
 const dur = (ch, id) => { const m = Math.max(1, Math.round(ch / T.speed(id))); return m < 60 ? m + ' dk' : `${Math.floor(m / 60)} sa ${m % 60} dk`; };
-$('lib').addEventListener('click', e => { const o = e.target.closest('[data-open]'), m = e.target.closest('[data-more]'), h = e.target.closest('[data-hide]'); if (h) { hide(h.dataset.hide); shelf(); } const g = e.target.closest('[data-get]'); if (g) fetchBook(g.dataset.get); if (e.target.closest('[data-stop]') && down) { down.on = true; down.msg = 'Durduruluyor…'; shelf(); } if (o) openBook(o.dataset.open); if (m) details(m.dataset.more); });
+$('lib').addEventListener('click', e => { const o = e.target.closest('[data-open]'), m = e.target.closest('[data-more]'), h = e.target.closest('[data-hide]'), r = e.target.closest('[data-recap]'), y = e.target.closest('[data-grp]'); if (r) return openBook(r.dataset.recap, true); if (y) { grp = y.dataset.grp; shelf(); if (grp) $('body').scrollTop = 0; return; } if (h) { hide(h.dataset.hide); shelf(); } const g = e.target.closest('[data-get]'); if (g) fetchBook(g.dataset.get); if (e.target.closest('[data-stop]') && down) { down.on = true; down.msg = 'Durduruluyor…'; shelf(); } if (o) openBook(o.dataset.open); if (m) details(m.dataset.more); });
 
 let edit;
 function details(id) {
-  const b = edit = S.books.get(id); $('kT').value = b.title; $('kA').value = b.author || ''; $('kS').value = b.shelf || ''; $('shelves').innerHTML = [...new Set([...S.books.values()].map(x => x.shelf).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('');
+  const b = edit = S.books.get(id); $('kT').value = b.title; $('kA').value = b.author || ''; $('kS').value = b.shelf || ''; const of = serOf(), s = of.get(id); $('kR').value = s?.s || ''; $('kN').value = s?.i ?? ''; $('serL').innerHTML = [...new Set([...of.values()].map(x => x.s))].map(x => `<option value="${esc(x)}">`).join(''); $('shelves').innerHTML = [...new Set([...S.books.values()].map(x => x.shelf).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('');
   $('kI').textContent = `${KIND[b.kind] || ''}${b.pages ? ', ' + b.pages + ' sayfa' : ''}${b.n ? ', okuması yaklaşık ' + dur(b.n, b.id) : ''}. ` + (T.ofBook(id).s >= 60 ? `Bu kitapta ${fmt(T.ofBook(id).s)} okudun. ` : '') + (ART ? b.synced ? 'Öbür cihazlarında da açılır.' : b.err || (S.assets ? 'Henüz eşitlenmedi.' : 'Yalnız bu cihazda.') : 'Dosyası bu cihazda duruyor.');
   $('kDone').textContent = pct(b) === 100 ? 'Bitmedi yap' : 'Bitti yap'; $('kUp').hidden = b.synced || !S.assets || b.demo; const k = $('kDel'); k.textContent = 'Kitabı sil'; k.className = 'btn o'; $('dBook').showModal();
 }
-$('bookForm').onsubmit = async e => { e.preventDefault(); edit.title = $('kT').value.trim() || edit.title; edit.author = $('kA').value.trim(); edit.shelf = $('kS').value.trim().slice(0, 60); $('dBook').close(); await D.saveMeta(edit).catch(() => toast('Ad bu cihazda değişti ama eşitlenemedi.')); };
+$('bookForm').onsubmit = async e => { e.preventDefault(); edit.title = $('kT').value.trim() || edit.title; edit.author = $('kA').value.trim(); edit.shelf = $('kS').value.trim().slice(0, 60); $('dBook').close();
+  const s = $('kR').value.trim().slice(0, 80), i = $('kN').value === '' ? null : +$('kN').value, o = serOf().get(edit.id); if (s !== (o?.s || '') || s && i !== (o?.i ?? null)) await D.setSeri(edit.id, s, s ? i : null); await D.saveMeta(edit).catch(() => toast('Ad bu cihazda değişti ama eşitlenemedi.')); };
 $('kDone').onclick = () => { const on = pct(edit) !== 100, o = D.posOf(edit); if (!on && o?.p > .995) edit.pos = { ...o, p: .99 }; D.setDone(edit, on); $('dBook').close(); toast(on ? 'Bitenlere taşındı.' : 'Okunanlara geri alındı.'); };
 $('kUp').onclick = async () => { $('dBook').close(); toast('Eşitleniyor…'); await D.upload(edit.id).then(() => toast('Eşitlendi.'), er => toast(er.message || 'Eşitlenemedi.')); };
 $('kDel').onclick = async e => {
   const k = e.currentTarget; if (!k.classList.contains('r')) { k.className = 'btn r'; k.textContent = edit.synced ? 'Evet, her cihazdan sil' : Y.G.on ? 'Evet, bu cihazdan sil' : 'Evet, notlarıyla sil'; return; }
-  $('dBook').close(); hide(edit.id); await D.removeBook(edit.id).then(() => toast('Kitap silindi.'), () => toast('Silinemedi. Bağlantını kontrol edip yeniden dene.'));
+  $('dBook').close(); hide(edit.id); if (!Y.G.on) { const of = serOf(), k = of.get(edit.id)?.k; if (!k || [...of].filter(([, x]) => x.k === k).length < 2) for (const p of [...S.kisi.values()]) if (p.b === edit.id) await D.delKisi(p.id); } // seride başka kitap varsa kişiler kalır
+  await D.removeBook(edit.id).then(() => toast('Kitap silindi.'), () => toast('Silinemedi. Bağlantını kontrol edip yeniden dene.'));
 };
 
 /* ---------- Kitap ekleme ---------- */
@@ -253,25 +266,26 @@ const stageW = () => $('stage').clientWidth;
 const R = { b: null, d: null, c: 0, pg: 0, pages: 1, adv: 1, nodes: [], len: 0, orig: () => V.mode === 'orig' && R.b?.kind === 'pdf' };
 const marksOf = b => [...S.marks.values()].filter(m => m.b === b.id && m.k !== 'ed').sort((x, y) => x.c - y.c || x.s - y.s);
 
-async function openBook(id) {
+async function openBook(id, ask) {
   const b = S.books.get(id); if (!b) return; const run = openBook.n = (openBook.n || 0) + 1; if (R.b) { store(true); T.pause(); pdfOff(); R.b = R.d = null; }
   try {
     const t = setTimeout(() => { if ($('dBusy').open) return; $('hBusy').textContent = 'Kitap açılıyor'; say('İndiriliyor', .4); $('dBusy').showModal(); }, 500);
     if (S.books.get(id).pos !== D.posOf(b)) b.pos = D.posOf(b); let d; try { d = await D.body(id); } finally { clearTimeout(t); $('dBusy').close(); }
     await syncEdits(b, d); if (run !== openBook.n) return; // bu arada başka kitaba dokunuldu
-    R.b = b; R.d = d; R.pdf = null; R.terms = null; R.freq = null; R.mine = null; unsent = false; R.sum = [0]; for (const c of d.chapters) R.sum.push(R.sum.at(-1) + c.n); R.all = R.sum.at(-1) || 1;
+    R.b = b; R.d = d; R.pdf = null; R.terms = null; R.freq = null; R.mine = null; R.kisi = null; unsent = false; R.sum = [0]; for (const c of d.chapters) R.sum.push(R.sum.at(-1) + c.n); R.all = R.sum.at(-1) || 1;
     $('read').hidden = false; $('lib').inert = true; $('tT').textContent = b.title; ss.set('ok.open', id); if (APP) D.invoke('set_title', { title: b.title });
     V.want ||= V.mode; if (V.want !== 'orig') V.text = V.want; const want = V.want; V.mode = b.scan ? 'orig' : want === 'orig' && b.kind !== 'pdf' ? V.text || 'page' : want; // bir kitabın zorunlu görünümü seçimini değiştirmez
-    look(false); if (desk() && ls.get('ok.panel', innerWidth > 1080)) openToc(0); const p = D.posOf(b) || { c: 0, o: 0 }; R.seen = p.at || 0;
+    look(false); if (desk() && ls.get('ok.panel', innerWidth > 1080)) openToc(0); const p = D.posOf(b) || { c: 0, o: 0 }, gap = p.at ? (Date.now() - p.at) / 864e5 : 0; R.seen = p.at || 0;
     await show({ c: Math.min(p.c, d.chapters.length - 1), o: p.o, pg: p.pg });
     setTimeout(() => { if (R.d === d && !d.scan) { terms(); if (V.terms && !R.orig()) { markTerms(); index(); } } }, 350);
     R.mine = posKey(here()); R.abs = null; R.absAt = Date.now(); T.begin(id, b.title); awake(); if (!p.at) D.savePos(b, { ...here(), p: prog() });
     ui(false); view.focus({ preventScroll: true });
+    if (!b.scan && !b.demo && (ask || V.recap && gap >= V.recap && !p.done && R.sum[here().c] + (here().o || 0) > 2500)) recap(gap);
     if (!ls.get('ok.hint')) { ls.set('ok.hint', 1); toast(desk() ? 'Ok tuşları ya da tekerlek sayfa çevirir. F11 tam ekran yapar.' : V.mode === 'page' ? 'Kenarlara dokun: sayfa çevir. Ortaya dokun: menü.' : 'Ortaya dokun: menü.', null, null, 6500); }
   } catch (er) { console.warn(er); if (run !== openBook.n) return; close(); toast(er.message || 'Kitap açılamadı.'); }
 }
 function close() { if (R.b && R.d) store(true); clearTimeout(fT); clearTimeout(R.sk); clearTimeout(R.fl); R.sk0 = null; search.n = (search.n || 0) + 1; if ($('toast').querySelector('button')) $('toast').hidden = true; // bekleyen arama ve kaydırma kapanan kitaba dokunmasın
-  T.pause(); R.b = R.d = null; awake(); full(false); if (APP) D.invoke('set_title', { title: 'Okuyucu' }); $('dToc').close(); pdfOff(); $('read').hidden = true; $('lib').inert = false; $('sel').hidden = true; $('dLook').close(); $('dNote').close(); flow.textContent = ''; ss.set('ok.open', null); shelf(); }
+  T.pause(); R.b = R.d = null; awake(); full(false); if (APP) D.invoke('set_title', { title: 'Okuyucu' }); $('dToc').close(); pdfOff(); $('read').hidden = true; $('lib').inert = false; $('sel').hidden = true; $('dLook').close(); $('dNote').close(); $('dRecap').close(); flow.textContent = ''; ss.set('ok.open', null); shelf(); }
 $('bBack').onclick = close;
 async function full(on) { // odak modu: yalnız metin
   const now = $('read').classList.contains('focus'), to = on ?? !now; if (to === now) return; $('read').classList.toggle('focus', to); $('dLook').close();
@@ -356,7 +370,7 @@ function turn(d) {
   if (R.orig()) { pagesEl.scrollBy({ top: d * pagesEl.clientHeight * .9, behavior: 'smooth' }); return; }
   if (V.mode === 'scroll') { const m = view.scrollHeight - view.clientHeight - 4; if (d > 0 && view.scrollTop >= m) jumpC(1); else if (d < 0 && view.scrollTop <= 4) R.c && chapter(R.c - 1, 0, true); else view.scrollBy({ top: d * view.clientHeight * .88, behavior: 'smooth' }); return; }
   const p = R.pg + d;
-  if (p < 0) { if (R.c) chapter(R.c - 1, 0, true); } else if (p >= R.pages) { if (R.c < R.d.chapters.length - 1) chapter(R.c + 1); else { T.touch(); T.flush(); const s = T.ofBook(R.b.id).s; toast(s >= 60 ? `Kitap bitti. Toplam ${fmt(s)} okudun.` : 'Kitabın sonu.'); ui(true); } } else go(p, true);
+  if (p < 0) { if (R.c) chapter(R.c - 1, 0, true); } else if (p >= R.pages) { if (R.c < R.d.chapters.length - 1) chapter(R.c + 1); else { T.touch(); T.flush(); const s = T.ofBook(R.b.id).s; const nx = nextOf(R.b); toast(s >= 60 ? `Kitap bitti. Toplam ${fmt(s)} okudun.` : 'Kitabın sonu.', nx && `Sıradaki: ${nx.title}`, () => openBook(nx.id)); ui(true); } } else go(p, true);
 }
 function jumpC(d) { if (R.orig()) { const c = offOf(R.op).c + d, k = (R.d.pages || []).findIndex(p => p[0] === c); if (k >= 0) origGo(k + 1); return; } const c = R.c + d; if (c >= 0 && c < R.d.chapters.length) chapter(c); }
 $('bPrevC').onclick = () => jumpC(-1); $('bNextC').onclick = () => jumpC(1);
@@ -464,7 +478,7 @@ addEventListener('keydown', e => {
   if (!R.b || document.querySelector('dialog:modal') || /input|textarea|select/i.test(e.target.localName) && e.target.type !== 'range') return;
   const k = e.key; if (k === 'F11') { e.preventDefault(); return full(); } if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'f') { e.preventDefault(); return openFind(); } if ((e.ctrlKey || e.metaKey) && /^[+=-]$/.test(k)) { e.preventDefault(); return resize(k === '-' ? -1 : 1); } if (e.ctrlKey || e.metaKey || e.altKey) return;
   const on = e.target.closest?.('button'); if (on && (k === ' ' || k === 'Enter')) return; if (e.target.type === 'range' && /Arrow|Home|End|Page/.test(k)) return;
-  const f = { ArrowRight: () => turn(1), PageDown: () => turn(1), ' ': () => turn(e.shiftKey ? -1 : 1), ArrowLeft: () => turn(-1), PageUp: () => turn(-1), Home: () => jump({ c: here().c, o: 0 }), Escape: () => $('read').classList.contains('focus') ? full(false) : $('dNote').open ? $('dNote').close() : $('dLook').open ? $('dLook').close() : !$('sel').hidden ? getSelection().removeAllRanges() : desk() || $('read').classList.contains('ui') ? close() : ui(true), f: openFind, t: () => desk() && $('dToc').open ? panelOff() : openToc(0), h: () => openToc(3), c: () => { V.rule = V.rule ? 0 : ls.get('ok.rule', 1); look(false); ruler(); toast(V.rule ? 'Okuma cetveli açık.' : 'Okuma cetveli kapalı.', null, null, 1400); }, a: () => { ui(true); openLook(); }, b: bookmark, n: flip, End: () => chapter(here().c, 0, true), '+': () => resize(1), '-': () => resize(-1) };
+  const f = { ArrowRight: () => turn(1), PageDown: () => turn(1), ' ': () => turn(e.shiftKey ? -1 : 1), ArrowLeft: () => turn(-1), PageUp: () => turn(-1), Home: () => jump({ c: here().c, o: 0 }), Escape: () => $('read').classList.contains('focus') ? full(false) : $('dNote').open ? $('dNote').close() : $('dLook').open ? $('dLook').close() : !$('sel').hidden ? getSelection().removeAllRanges() : desk() || $('read').classList.contains('ui') ? close() : ui(true), f: openFind, t: () => desk() && $('dToc').open ? panelOff() : openToc(0), h: () => openToc(3), k: () => openToc(4), c: () => { V.rule = V.rule ? 0 : ls.get('ok.rule', 1); look(false); ruler(); toast(V.rule ? 'Okuma cetveli açık.' : 'Okuma cetveli kapalı.', null, null, 1400); }, a: () => { ui(true); openLook(); }, b: bookmark, n: flip, End: () => chapter(here().c, 0, true), '+': () => resize(1), '-': () => resize(-1) };
   if (V.mode !== 'page' || R.orig()) { f.ArrowDown = null; } else { f.ArrowDown = () => V.rule ? ruleStep(1) : turn(1); f.ArrowUp = () => V.rule ? ruleStep(-1) : turn(-1); }
   const h = f[k] || f[k.toLowerCase()]; if (h) { e.preventDefault(); h(); }
 });
@@ -472,7 +486,7 @@ let rsT, rsW = 0; new ResizeObserver(() => { const k = $('stage').clientWidth + 
 addEventListener('resize', plan);
 addEventListener('keydown', e => { // kitaplıkta
   if (R.b || document.querySelector('dialog:modal')) return; const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-  if (c && k === 'o') { e.preventDefault(); pick(); } else if (c && k === 'f' && desk()) { e.preventDefault(); $('q').select(); }
+  if (c && k === 'o') { e.preventDefault(); pick(); } else if (c && k === 'f' && desk()) { e.preventDefault(); $('q').select(); } else if (k === 'escape' && grp) { grp = ''; shelf(); }
 });
 addEventListener('paste', e => { // kitaplıkta uzun bir metin yapıştırılırsa kitap yap
   if (R.b || document.querySelector('dialog:modal') || /input|textarea/i.test(e.target.localName)) return; const f = [...e.clipboardData.files], t = e.clipboardData.getData('text/plain');
@@ -486,17 +500,61 @@ const noteUp = () => { $('toast').hidden = true; if (!$('dNote').open) $('dNote'
 const pageEnd = () => V.mode === 'scroll' ? Math.min(R.len, R.off + 1800) : R.pg + 1 < R.pages ? firstOn(R.pg + 1) : R.len;
 /** Kim bu, neydi bu? Yalnız okuduğun yere kadar bakar. */
 function who(word) {
-  const all = terms(), known = all.filter(x => x.t).map(x => x.t); let base = X.stem(word, known); if (!known.includes(base) && !/['’]/.test(word)) base = X.stem(word, known, R.freq ||= X.frequency(R.d.chapters.flatMap((_, c) => { const t = TX(c), p = [...BX(c)]; return p.map((a, i) => t.slice(a, p[i + 1])); })));
-  if (base.length < 2) return toast('Bir isim ya da kelime seç.'); const end = pageEnd(), hits = []; for (let c = 0; c <= R.c; c++) for (const [a, z] of X.places(TX(c), base, c === R.c ? end : undefined, BX(c))) hits.push([c, a, z]);
+  const all = terms(), people = cast(), known = [...all.filter(x => x.t).map(x => x.t), ...people.flatMap(keysOf)]; let base = X.stem(word, known); if (!known.includes(base) && !/['’]/.test(word)) base = X.stem(word, known, R.freq ||= X.frequency(R.d.chapters.flatMap((_, c) => { const t = TX(c), p = [...BX(c)]; return p.map((a, i) => t.slice(a, p[i + 1])); })));
+  if (base.length < 2) return toast('Bir isim ya da kelime seç.'); const kp = people.find(p => keysOf(p).includes(base)), bases = kp ? keysOf(kp) : [base], end = pageEnd(), hits = [];
+  for (let c = 0; c <= R.c; c++) { let h = []; for (const x of bases) h.push(...X.places(TX(c), x, c === R.c ? end : undefined, BX(c))); if (bases.length > 1) h = h.sort((p, q) => p[0] - q[0] || q[1] - p[1]).filter((x, i, l) => !i || x[0] >= l[i - 1][1]); for (const [a, z] of h) hits.push([c, a, z]); }
   const ns = [...new Set(all.filter(x => x.t === base && before(x, R.c, end)).map(x => R.d.notes[x.id]))].slice(0, 2), box = $('dNote').firstElementChild; box.textContent = '';
-  const el = (t, p) => Object.assign(document.createElement(t), p), first = hits[0], show = first ? TX(first[0]).slice(first[1], first[1] + base.length) : word.trim();
-  box.append(el('h2', { textContent: show })); for (const h of ns) { const f = document.createElement('div'); f.append(clean(parseHTML(h))); box.append(f); }
+  const el = (t, p) => Object.assign(document.createElement(t), p), first = hits[0], show = kp ? kp.ad : first ? TX(first[0]).slice(first[1], first[1] + base.length) : word.trim();
+  const hd = el('div', { className: 'kh' }), kb = el('button', { className: 'btn o', textContent: kp ? 'Notu düzenle' : 'Deftere ekle', onclick: () => { $('dNote').close(); openKisi(kp || { ad: show }); } }); hd.append(el('h2', { textContent: show }), kb); box.append(hd);
+  if (kp) { if (kp.n) box.append(el('p', { className: 'kn', textContent: kp.n })); if (kp.b !== R.b.id && S.books.has(kp.b)) box.append(el('p', { className: 'say', textContent: `${S.books.get(kp.b).title} kitabında eklemişsin.` })); } for (const h of ns) { const f = document.createElement('div'); f.append(clean(parseHTML(h))); box.append(f); }
   const old = hits.filter(([c, a]) => c < R.c || a < (R.off || 0)), pg = (c, o) => { const g = pageAt(c, o); return g ? 's. ' + g : R.d.chapters[c].t; };
   box.append(el('p', { className: 'say', textContent: !hits.length ? 'Buraya kadar geçmiyor.' : !old.length ? 'İlk kez bu sayfada geçiyor.' : `Buraya kadar ${hits.length} kez geçti, ilki ${pg(first[0], first[1])}. Sonrası gösterilmiyor.` }));
   const list = document.createElement('div'); list.className = 'say'; const row = ([c, a, z]) => { const t = TX(c); let [i, j] = X.sentence(t, a, z, ...X.around(BX(c), a, t.length)); if (j - i > 260) { i = Math.max(i, a - 110); j = Math.min(j, z + 130); } const b = el('button', { className: 'li' }); b.innerHTML = `${esc(quote(c, i, a))}<em class="h">${esc(t.slice(a, z))}</em>${esc(quote(c, z, j))}<small>${esc(pg(c, a))}</small>`; b.onclick = () => { $('dNote').close(); leap(() => jump({ c, o: a }, z - a)); }; return b; };
   const pick = old.length > 8 ? [...old.slice(0, 2), null, ...old.slice(-5)] : old; for (const x of pick) list.append(x ? row(x) : (() => { const b = el('button', { className: 'li more', textContent: `Aradaki ${old.length - 7} yeri de göster` }); b.onclick = () => b.replaceWith(...old.slice(2, -5).slice(0, 200).map(row)); return b; })());
   box.append(list); noteUp();
 }
+/* ---------- Karakter defteri ---------- */
+const keysOf = p => [...new Set([p.ad, ...(p.al || '').split(',')].map(x => low(x).replace(/\s+/g, ' ').trim()).filter(x => x.length > 1))];
+/** Bu kitapta görünen kişiler: burada eklenenler ve aynı serinin öbür kitaplarından gelenler. */
+function cast() {
+  const of = serOf(), key = id => of.get(id)?.k || (S.seri[id]?.s ? K.keyOf(S.seri[id].s) : ''), me = key(R.b.id);
+  return [...S.kisi.values()].filter(p => p.b === R.b.id || me && (key(p.b) === me || p.s && K.keyOf(p.s) === me)).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+}
+/** Okuduğun yere kadar geçen isimler. Bölüm sayımları saklanır, yalnız içinde bulunulan bölüm yeniden sayılır. */
+async function people() {
+  const d = R.d, p = here(), end = R.orig() ? p.o : pageEnd(), key = p.c + '.' + end; if (R.kisi?.key === key) return R.kisi.l; const cs = [];
+  for (let c = 0; c <= p.c; c++) { const ch = d.chapters[c]; cs.push(c === p.c ? K.count(TX(c), BX(c), end) : ch.kn?.n === ch.n ? ch.kn.q : (ch.kn = { n: ch.n, q: K.count(TX(c), BX(c)) }).q); if (c % 4 === 3) { await new Promise(r => setTimeout(r)); if (R.d !== d) return []; } }
+  const l = K.names(cs); R.kisi = { key, l }; return l;
+}
+let kp; function openKisi(p) {
+  kp = p; $('hKisi').textContent = p.id ? 'Kişiyi düzenle' : 'Kişi ekle'; $('pAd').value = p.ad || ''; $('pAl').value = p.al || ''; $('pN').value = p.n || ''; $('pDel').hidden = !p.id;
+  const s = serOf().get(R.b.id); $('pI').textContent = s ? `${s.s} serisinin bütün kitaplarında görünür.` : 'Kitaba seri verirsen öbür kitaplarında da görünür.'; $('dKisi').showModal(); if (p.ad) $('pN').focus(); else $('pAd').focus();
+}
+$('kisiForm').onsubmit = async e => { e.preventDefault(); const ad = $('pAd').value.trim().slice(0, 80); if (!ad) return $('pAd').focus(); $('dKisi').close(); await D.saveKisi({ b: R.b.id, s: serOf().get(kp.b || R.b.id)?.s || '', ...kp, ad, al: $('pAl').value.trim().slice(0, 200), n: $('pN').value.trim().slice(0, 2000) }); toast(kp.id ? 'Kaydedildi.' : `${ad} deftere eklendi.`, null, null, 1800); };
+$('pDel').onclick = async () => { const p = kp; $('dKisi').close(); await D.delKisi(p.id); toast(`${p.ad} silindi.`, 'Geri al', () => D.saveKisi(p)); };
+async function castTab() {
+  const L = $('tocList'), b = R.b, mine = cast(), draw = l => {
+    const has = new Set(mine.flatMap(keysOf)), of = k => l?.find(x => x.k === k), at = x => { const g = pageAt(...x.z); return `${x.n} kez, en son ${g ? 's. ' + g : R.d.chapters[x.z[0]].t}`; }, more = (l || []).filter(x => !has.has(x.k)).slice(0, 30);
+    L.innerHTML = (mine.length ? mine.map(p => { const x = keysOf(p).map(of).find(Boolean); return `<div class="nt ki"><button class="li" data-who="${esc(p.ad)}"><b>${esc(p.ad)}</b>${p.n ? `<span>${esc(p.n.slice(0, 220))}</span>` : ''}<small>${esc([x ? at(x) : l && 'Buraya kadar geçmedi', p.b !== b.id && S.books.get(p.b)?.title].filter(Boolean).join(', '))}</small></button><button class="ib" data-kisi="${esc(p.id)}" aria-label="${esc(p.ad)} notunu düzenle">${ico('dots')}</button></div>`; }).join('') : '<p class="none">Karakterlere kısa notlar düş: kim, kimin tarafında, nerede tanıştın. Metinde adını seçip “Kim bu?” deyince notun çıkar.</p>')
+      + '<div class="in"><button class="btn o" id="kNew">Kişi ekle</button></div>' + (more.length ? '<h3 class="sub">Buraya kadar geçen isimler</h3>' + more.map(x => `<div class="nt ki"><button class="li" data-who="${esc(x.ad)}"><b>${esc(x.ad)}</b><small>${esc(at(x))}</small></button><button class="ib" data-add="${esc(x.ad)}" aria-label="${esc(x.ad)} adını deftere ekle">${ico('add')}</button></div>`).join('') : '');
+    $('kNew').onclick = () => openKisi({}); };
+  draw(R.kisi?.l); const l = await people(); if (R.b === b && tabNow === 4 && $('dToc').open) draw(l);
+}
+/* ---------- Nerede kalmıştım? Yalnız kitabın kendi metni, yalnız okunan yere kadar ---------- */
+const ago = g => g < 1 ? 'Bugün' : g < 2 ? 'Dün' : g < 14 ? `${Math.floor(g)} gün önce` : g < 60 ? `${Math.floor(g / 7)} hafta önce` : g < 730 ? `${Math.floor(g / 30.4)} ay önce` : `${Math.floor(g / 365)} yıl önce`;
+/** c/o'dan geriye en çok n harf, cümle başından; bölüm başındaysa öncekinin sonu. */
+function lately(c, o, n) { while (c > 0 && o < 80) { c--; o = R.d.chapters[c].n; } const t = TX(c), bs = [...BX(c)].filter(x => x < o).sort((a, b) => a - b), out = []; let from = Math.max(0, o - n); const p = bs.find(x => x >= from && o - x > n * .4); if (p != null) from = p; else if (from) from = X.sentence(t, from, from + 1, ...X.around(BX(c), from, t.length))[0]; const cuts = [from, ...bs.filter(x => x > from), o]; for (let i = 0; i < cuts.length - 1; i++) { const s = quote(c, cuts[i], cuts[i + 1]).trim(); if (s) out.push(s); } return { c, from, l: out }; }
+async function recap(gap) {
+  const b = R.b, p = here(), box = $('rcB'), pg = (c, o) => { const g = pageAt(c, o); return g ? 's. ' + g : ''; }, abs = (c, o) => R.sum[c] + o, me = abs(p.c, p.o), last = lately(p.c, p.o, 620), ms = marksOf(b).filter(m => m.k !== 'bm' && abs(m.c, m.s) <= me).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 3);
+  $('rcI').textContent = [gap ? ago(gap) + ' bıraktın' : '', `%${Math.floor(prog() * 100)}`, pg(p.c, p.o), R.d.chapters[p.c].t].filter(Boolean).join(' · ');
+  box.innerHTML = (last.l.length ? `<h3>Son okuduğun satırlar</h3><div class="say2">${last.l.map(x => `<p>${esc(x)}</p>`).join('')}</div>` : '') + '<div id="rcK"></div>' + (ms.length ? `<h3>Son altını çizdiklerin</h3>${ms.map(m => `<button class="li" data-m="${esc(m.id)}" style="--m:${COL[m.k]}">${esc(m.t.slice(0, 220))}${m.n ? `<small><b>Not:</b> ${esc(m.n)}</small>` : ''}</button>`).join('')}` : '');
+  if (!$('dRecap').open) $('dRecap').showModal(); $('dRecap').scrollTop = 0; $('rcGo').focus({ preventScroll: true });
+  const l = await people(); if (R.b !== b || !$('dRecap').open) return; const mine = cast(), near = [];
+  for (const x of l) { const at = abs(...x.z); if (at < me - 16000) continue; let n = 0; for (let c = Math.max(0, p.c - 2); c <= p.c; c++) { const from = Math.max(0, me - 16000 - R.sum[c]), to = c === p.c ? p.o : R.d.chapters[c].n; if (from < to) n += X.places(TX(c), x.k, to, BX(c)).filter(([a]) => a >= from).length; } if (n) near.push([n, x]); }
+  const rows = near.sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, x]) => { const k = mine.find(q => keysOf(q).includes(x.k)); let [c, o] = x.z; if (abs(c, o) > me) { const h = X.places(TX(p.c), x.k, p.o, BX(p.c)).at(-1); if (h) { c = p.c; o = h[0]; } } let t = k?.n; if (!t) { const T0 = TX(c); let [i, j] = X.sentence(T0, o, o + x.ad.length, ...X.around(BX(c), o, T0.length)); if (j - i > 170) { i = Math.max(i, o - 60); j = Math.min(j, o + 110); } t = quote(c, i, j).trim(); } return `<button class="li" data-who="${esc(x.ad)}"><b>${esc(x.ad)}</b><span${k?.n ? '' : ' class="q"'}>${esc(t)}</span></button>`; });
+  $('rcK').innerHTML = rows.length ? '<h3>Bu sıralar sahnede olanlar</h3>' + rows.join('') : '';
+}
+$('rcGo').onclick = () => $('dRecap').close(); $('rcB').onclick = e => { const w = e.target.closest('[data-who]'), m = e.target.closest('[data-m]'); if (w) { $('dRecap').close(); who(w.dataset.who); } if (m) { const x = S.marks.get(m.dataset.m); $('dRecap').close(); if (x) leap(() => jump({ c: x.c, o: x.s })); } };
 function note(id) { const h = R.d.notes[id]; if (!h) return; const box = $('dNote').firstElementChild; box.textContent = ''; box.append(clean(parseHTML(h))); noteUp(); }
 function link(g) { const has = (c, q) => c.h.includes(`data-id="${esc(q)}"`); let q = g, c = R.d.chapters.findIndex(x => has(x, g)); if (c < 0) { q = g.split('-')[0] + '-'; c = R.d.chapters.findIndex(x => has(x, q)); } if (c < 0) return; const back = here(); if (c !== R.c) chapter(c); const el = [...flow.querySelectorAll('[data-id]')].find(e => e.dataset.id === q); if (el) { const r = document.createRange(); r.selectNodeContents(flow); r.setEndBefore(el); layout(Math.min(r.toString().length, R.len)); } return back; }
 flow.addEventListener('click', e => { const a = e.target.closest('a[data-g]'); if (a) { const b = here(); setTimeout(() => toast('Bağlantıya gittin.', 'Geri dön', () => jump(b))); } }, true);
@@ -571,9 +629,9 @@ let tabNow = 0;
 function panelOff() { $('dToc').close(); ls.set('ok.panel', false); }
 function openToc(tab) {
   const L = $('tocList'), d = $('dToc'); tabNow = tab; d.querySelectorAll('[data-tab]').forEach((b, i) => b.setAttribute('aria-selected', i === tab)); L.hidden = tab === 2; $('findBox').hidden = tab !== 2;
-  if (tab === 3) L.innerHTML = mapHTML(); else
+  if (tab === 4) castTab(); else if (tab === 3) L.innerHTML = mapHTML(); else
   if (tab === 2) { if (!d.open) desk() ? d.show() : d.showModal(); if (desk()) ls.set('ok.panel', true); $('fq').select(); return; }
-  if (tab === 3) { /* harita */ } else if (!tab) { const c = here().c, cur = R.d.toc.reduce((a, t, i) => t.c <= c ? i : a, 0); L.innerHTML = R.d.toc.map((t, i) => { const pg = R.d.pages?.length ? R.d.pages.findIndex(p => p[0] === t.c) + 1 : 0; return `<button class="li" data-i="${i}" style="padding-left:${20 + Math.min(4, t.d) * 16}px"${i === cur ? ' aria-current="true"' : ''}>${esc(t.t)}${pg ? `<small>Sayfa ${pg}</small>` : ''}</button>`; }).join(''); }
+  if (tab >= 3) { /* harita, kişiler */ } else if (!tab) { const c = here().c, cur = R.d.toc.reduce((a, t, i) => t.c <= c ? i : a, 0); L.innerHTML = R.d.toc.map((t, i) => { const pg = R.d.pages?.length ? R.d.pages.findIndex(p => p[0] === t.c) + 1 : 0; return `<button class="li" data-i="${i}" style="padding-left:${20 + Math.min(4, t.d) * 16}px"${i === cur ? ' aria-current="true"' : ''}>${esc(t.t)}${pg ? `<small>Sayfa ${pg}</small>` : ''}</button>`; }).join(''); }
   else {
     const ms = marksOf(R.b); L.innerHTML = ms.length ? ms.map(m => `<div class="nt" style="--m:${COL[m.k] || 'var(--acc)'}"><button class="li" data-m="${esc(m.id)}">${esc(m.t.slice(0, 220))}${m.n ? `<small><b>Not:</b> ${esc(m.n)}</small>` : ''}<small>${m.k === 'bm' ? 'Yer imi, ' : ''}${esc(R.d.chapters[m.c]?.t || '')}${R.d.pages?.length ? ', s. ' + (m.pg || pageAt(m.c, m.s)) : ''}</small></button><button class="ib" data-e="${esc(m.id)}" aria-label="Düzenle">${ico('dots')}</button></div>`).join('') + '<div class="in"><button class="btn o" id="allN">Hepsini kopyala</button></div>' : '<p class="none">Henüz not yok. Metinde bir cümle seçip renk ver ya da yer imi düğmesine bas.</p>';
     const fx = [...S.marks.values()].filter(m => m.b === R.b.id && m.k === 'ed').sort((a, b) => a.c - b.c || a.s - b.s); if (fx.length) L.insertAdjacentHTML('beforeend', `<h3 class="sub">Düzeltmelerin</h3>` + fx.map(m => `<div class="nt fx"><button class="li" data-m="${esc(m.id)}">${esc(digits(m.n.slice(0, 200)))}<small><s>${esc(digits(m.t.slice(0, 200)))}</s></small><small>${esc(m.ct || '')}${m.sp ? ', s. ' + m.sp : ''}</small></button><button class="btn o" data-undo="${esc(m.id)}">Geri al</button></div>`).join(''));
@@ -583,7 +641,7 @@ function openToc(tab) {
 }
 $('bToc').onclick = () => desk() && $('dToc').open ? panelOff() : openToc(desk() ? tabNow : 0); $('dToc').querySelectorAll('[data-tab]').forEach((b, i) => b.onclick = () => openToc(i)); $('dToc').querySelector('[data-x]').onclick = panelOff;
 const panelDone = () => { if (!desk()) $('dToc').close(); };
-$('tocList').addEventListener('click', e => { const un = e.target.closest('[data-undo]'); if (un) return undoFix(un.dataset.undo); const mp = e.target.closest('[data-map]'); if (mp) return mapGo(mp, e); const t = e.target.closest('[data-i]'), m = e.target.closest('[data-m]'), d = e.target.closest('[data-e]'); if (d) { panelDone(); return editMark(d.dataset.e); } if (t) { panelDone(); const x = R.d.toc[t.dataset.i]; leap(() => x.g && !R.orig() ? link(x.g) : jump({ c: x.c, o: 0 })); ui(false); } if (m) { panelDone(); const x = S.marks.get(m.dataset.m); leap(() => jump({ c: x.c, o: x.s })); ui(false); } });
+$('tocList').addEventListener('click', e => { const un = e.target.closest('[data-undo]'); if (un) return undoFix(un.dataset.undo); const wh = e.target.closest('[data-who]'), ks = e.target.closest('[data-kisi]'), ka = e.target.closest('[data-add]'); if (ks) return openKisi(S.kisi.get(ks.dataset.kisi)); if (ka) return openKisi({ ad: ka.dataset.add }); if (wh) { panelDone(); return who(wh.dataset.who); } const mp = e.target.closest('[data-map]'); if (mp) return mapGo(mp, e); const t = e.target.closest('[data-i]'), m = e.target.closest('[data-m]'), d = e.target.closest('[data-e]'); if (d) { panelDone(); return editMark(d.dataset.e); } if (t) { panelDone(); const x = R.d.toc[t.dataset.i]; leap(() => x.g && !R.orig() ? link(x.g) : jump({ c: x.c, o: 0 })); ui(false); } if (m) { panelDone(); const x = S.marks.get(m.dataset.m); leap(() => jump({ c: x.c, o: x.s })); ui(false); } });
 /* ---------- Kitap haritası: her bölüm bir şerit, uzunluğu metin kadar ---------- */
 function mapHTML() {
   const p = here(), ms = marksOf(R.b), fx = [...S.marks.values()].filter(m => m.b === R.b.id && m.k === 'ed'), big = Math.max(...R.d.chapters.map(c => c.n), 1);
@@ -628,7 +686,7 @@ let osT; pagesEl.addEventListener('scroll', () => { clearTimeout(osT); osT = set
 /* ---------- Başlangıç ---------- */
 D.useStats(T.merge);
 function onStore(what, id) {
-  if (what === 'notlar' && R.b && $('dToc').open && tabNow === 1) openToc(1);
+  if (what === 'notlar' && R.b && $('dToc').open && tabNow === 1) openToc(1); if ((what === 'kisi' || what === 'notlar') && R.b && $('dToc').open && tabNow === 4) castTab();
   if ($('read').hidden && !onStore.t) onStore.t = requestAnimationFrame(() => { onStore.t = 0; if ($('read').hidden) shelf(); }); // art arda gelen olaylar tek çizim
   if (what === 'notlar' && R.b && !R.orig() && $('sel').hidden && !$('dFix').open) { const ed = [...S.marks.values()].filter(m => m.k === 'ed' && m.b === R.b.id), ap = R.d.applied || []; if (ed.length !== ap.length || ed.some(m => !ap.some(a => a.id === m.id && a.b === m.n))) editsNow().then(repaint); else repaint(); }
   if (what === 'yer' && R.b?.id === id) { const p = D.posOf(R.b); if (p.at > R.seen && Math.abs(p.p - prog()) > .004) { R.seen = p.at; toast(`Öbür cihazda (${p.dev}) %${Math.floor(p.p * 100)} konumundasın.`, 'Oraya git', () => jump(p)); } }
@@ -645,7 +703,7 @@ function gistText(short) {
 function setUI() { $('gState').textContent = gistText(); $('gState').hidden = !Y.G.on; $('gOff').hidden = Y.G.on; $('gOn').hidden = !Y.G.on; onStore('durum'); }
 const standalone = navigator.standalone || matchMedia('(display-mode:standalone)').matches;
 $('sSync').hidden = ART; $('sFolder').hidden = !APP; $('sHome').hidden = APP || ART || standalone || D.dev !== 'telefon';
-$('keys').innerHTML = [['→ ← Boşluk', 'Sayfa çevir'], ['T', 'Yan panel'], ['Ctrl+F', 'Kitapta ara'], ['B', 'Yer imi'], ['A', 'Görünüm'], ['H', 'Kitap haritası'], ['C', 'Okuma cetveli'], ['N', 'Gece / gündüz'], ['+ −', 'Yazı boyutu'], ['F11', 'Tam ekran'], ['Esc', 'Geri'], ['Ctrl+O', 'Kitap ekle']].map(([k, t]) => `<dt>${k}</dt><dd>${t}</dd>`).join('');
+$('keys').innerHTML = [['→ ← Boşluk', 'Sayfa çevir'], ['T', 'Yan panel'], ['Ctrl+F', 'Kitapta ara'], ['B', 'Yer imi'], ['A', 'Görünüm'], ['H', 'Kitap haritası'], ['K', 'Kişiler'], ['C', 'Okuma cetveli'], ['N', 'Gece / gündüz'], ['+ −', 'Yazı boyutu'], ['F11', 'Tam ekran'], ['Esc', 'Geri'], ['Ctrl+O', 'Kitap ekle']].map(([k, t]) => `<dt>${k}</dt><dd>${t}</dd>`).join('');
 $('bSet1').onclick = $('bSet2').onclick = () => { setUI(); $('dSet').showModal(); };
 $('gForm').onsubmit = async e => { e.preventDefault(); const t = $('gTok').value.trim(); if (!t) return; $('gState').hidden = false; $('gState').textContent = 'Bağlanıyor…'; try { await Y.connect(t); $('gTok').value = ''; setUI(); toast('Eşitleme bağlandı.'); } catch (er) { setUI(); $('gState').hidden = false; $('gState').textContent = er.message; } };
 $('gNow').onclick = () => Y.sync(); $('gBye').onclick = () => Y.disconnect();
@@ -720,4 +778,4 @@ if (!APP && !ART && 'serviceWorker' in navigator && window === top) {
   const st = await d.install?.state().catch(() => ''), b = $('bInstall'); if (st !== 'available' && !(st === 'installed' && d.install.open)) return;
   b.hidden = false; b.title = st === 'installed' ? 'Masaüstü uygulamasını aç' : 'Masaüstüne kur'; b.setAttribute('aria-label', b.title); b.onclick = () => d.install[st === 'installed' ? 'open' : 'request']().then(r => { if (r === 'installed') b.hidden = true; }, () => toast('Kurulum açılamadı.'));
 })();
-if (navigator.webdriver) window.OKU = { R, D, V, add, openBook, turn, jump, here, chapter, rectAt, firstOn, Y, T, X, shelf, awake, who, terms, openFix, undoFix, openToc, ruler, ruleStep, get rl() { return rl; } };
+if (navigator.webdriver) window.OKU = { R, D, V, add, openBook, turn, jump, here, chapter, rectAt, firstOn, Y, T, X, shelf, awake, who, terms, openFix, undoFix, openToc, openKisi, cast, people, recap, serOf, ruler, ruleStep, get rl() { return rl; } };
