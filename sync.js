@@ -7,26 +7,36 @@ const NAME = 'Okuyucu eşitleme', FILE = 'okuyucu.json', FILE2 = 'defter.json', 
    API = 'https://api.github.com';
 const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { } } };
 export const G = { on: false, state: 'kapalı', at: 0, others: [], err: '' };
-let token = '', gist = '', last = '', busy = false, again = false, timer, changed = () => { };
+let token = '', gist = '', last = '', busy = false, again = false, timer, due = 0, changed = () => { };
 
-async function gh(path, opt = {}) {
-  const r = await fetch(API + path, { cache: 'no-store', ...opt, headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opt.body && { 'Content-Type': 'application/json' }) } });
+async function gh(path, opt = {}, tag) {
+  const r = await fetch(API + path, { cache: 'no-store', ...opt, headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opt.body && { 'Content-Type': 'application/json' }), ...(tag?.v && { 'If-None-Match': tag.v }) } });
+  if (r.status === 304) return null;
   if (r.status === 429 || r.status === 403 && (r.headers.get('x-ratelimit-remaining') === '0' || r.headers.has('retry-after') || /rate limit/i.test(await r.text().catch(() => '')))) throw new Error('GitHub kısa süreliğine yavaşlattı, birazdan yeniden denenecek.');
   if (r.status === 401 || r.status === 403) throw Object.assign(new Error('GitHub anahtarı geçersiz ya da gist izni yok.'), { auth: true });
   if (r.status === 404) throw Object.assign(new Error('Eşitleme dosyası bulunamadı.'), { gone: true });
   if (!r.ok) throw new Error('GitHub şu an yanıt vermiyor.');
-  return r.status === 204 ? null : r.json();
+  if (r.status === 204) return null; const j = await r.json(); if (tag) tag.new = r.headers.get('etag') || ''; return j;
 }
 async function find() {
   for (let p = 1; p <= 10; p++) { const l = await gh('/gists?per_page=100&page=' + p), g = l.find(x => x.description === NAME && x.files?.[FILE]); if (g) return g.id; if (l.length < 100) break; }
   return (await gh('/gists', { method: 'POST', body: JSON.stringify({ description: NAME, public: false, files: { [FILE]: { content: '{"v":1}' } } }) })).id;
 }
+const seen = { v: '', id: '', t: null, o: {}, n: 0, off: false }; // son görülen Gist: değişmediyse GitHub 304 der, dosya yeniden inmez
+async function keepSeen(j, tag) {
+  const l = j.files || {}, t = [];
+  for (const n of [FILE, FILE2]) { const f = l[n]; if (f?.truncated) { const r = await fetch(f.raw_url, { cache: 'no-store' }); if (!r.ok) throw new Error('GitHub şu an yanıt vermiyor.'); t.push(await r.text()); } else t.push(f ? f.content : ''); }
+  seen.id = gist; seen.t = t; seen.n++; seen.v = seen.off ? '' : tag.new || '';
+  seen.o = {}; for (const n in l) if (n !== FILE && n !== FILE2) seen.o[n] = l[n].content;
+}
+async function pull() {
+  const url = '/gists/' + gist, tag = { v: seen.id === gist ? seen.v : '' }; let j;
+  try { j = await gh(url, {}, tag); } catch (e) { if (tag.v && e instanceof TypeError) { seen.off = true; seen.v = ''; } throw e; } // tarayıcı koşullu isteğe izin vermediyse bir daha deneme
+  if (j) await keepSeen(j, tag);
+}
 async function read() {
-  const l = (await gh('/gists/' + gist)).files || {}, one = async f => {
-    if (!f) return {}; const t = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
-    try { return JSON.parse(t) || {}; } catch { throw new Error('Eşitleme dosyası bozuk, üzerine yazmadım.'); }
-  };
-  return [await one(l[FILE]), await one(l[FILE2])];
+  await pull();
+  return seen.t.map(t => { if (!t) return {}; try { return JSON.parse(t) || {}; } catch { seen.v = ''; throw new Error('Eşitleme dosyası bozuk, üzerine yazmadım.'); } });
 }
 /** Kişiler ve seriler: daha yenisi kalır, silinen kişi silinmiş kalır. */
 export function mergeDefter(a, b, del = {}) {
@@ -60,7 +70,7 @@ export async function sync() {
     const def = mergeDefter(far2, D.exportDefter(), all.del); await D.importDefter(def);
     if (json(all) !== json({ v: 1, books: {}, pos: {}, marks: {}, del: {}, stats: {}, ...far })) files[FILE] = { content: JSON.stringify(all) };
     if (json(def) !== json({ v: 1, k: {}, s: {}, ...far2 })) files[FILE2] = { content: JSON.stringify(def) };
-    if (Object.keys(files).length) await gh('/gists/' + gist, { method: 'PATCH', body: JSON.stringify({ files }) });
+    if (Object.keys(files).length) { const tag = {}; seen.v = ''; const j = await gh('/gists/' + gist, { method: 'PATCH', body: JSON.stringify({ files }) }, tag); if (j?.files) await keepSeen(j, tag).catch(() => { }); }
     G.state = 'eşit'; G.at = Date.now(); G.err = ''; for (const id in all.books) learn(id, all.books[id].t);
     G.others = Object.entries(all.books || {}).filter(([id]) => !D.S.books.has(id)).map(([id, b]) => ({ id, ...b, p: all.pos[id]?.p || 0 }));
   } catch (e) {
@@ -72,11 +82,10 @@ export async function sync() {
 /* --- cihazların birbirini bulması için aynı Gist'te küçük dosyalar (gonder.js) --- */
 /** Gist'teki öbür dosyalar. Son bakıştan beri değişmediyse null; GitHub bunu kotadan saymaz. */
 export async function box(tag) {
-  if (!gist) return null; let r;
-  try { r = await fetch(API + '/gists/' + gist, { cache: 'no-store', headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(tag.v && { 'If-None-Match': tag.v }) } }); }
-  catch (e) { if (tag.v) { tag.off = true; tag.v = ''; } throw e; } // tarayıcı koşullu isteğe izin vermediyse bir daha deneme
-  if (r.status === 304 || !r.ok) return null; tag.v = !tag.off && r.headers.get('etag') || ''; const out = {}, l = (await r.json()).files || {};
-  for (const n in l) if (n !== FILE) try { out[n] = JSON.parse(l[n].content); } catch { } return out;
+  if (!gist) return null;
+  try { await pull(); } catch (e) { if (e instanceof TypeError) throw e; return null; }
+  if (tag.n === seen.n) return null; tag.n = seen.n; const out = {};
+  for (const n in seen.o) try { out[n] = JSON.parse(seen.o[n]); } catch { } return out;
 }
 export async function post(name, v) { // eşitleme aynı anda yazıyorsa GitHub geri çevirebilir: birkaç kez dene
   if (!gist) throw new Error('Eşitleme kapalı.');
@@ -92,7 +101,7 @@ export async function part(id) {
 export const drop = id => id !== gist && /^[a-z0-9]+$/i.test(id) ? gh('/gists/' + id, { method: 'DELETE' }) : Promise.resolve();
 export async function sweep() { for (const g of await gh('/gists?per_page=100')) if (g.description === TEMP && Date.now() - Date.parse(g.created_at) > 36e5) await drop(g.id).catch(() => { }); }
 /** Bir şey değişti: az sonra gönder. */
-export function kick(ms = 6000) { if (!G.on) return; if (document.hidden) return sync(); if (!timer) timer = setTimeout(() => { timer = 0; sync(); }, ms); }
+export function kick(ms = 6000) { if (!G.on) return; if (document.hidden) return sync(); const at = Date.now() + ms; if (timer && due <= at) return; clearTimeout(timer); due = at; timer = setTimeout(() => { timer = 0; sync(); }, ms); }
 
 export async function connect(t) {
   token = t.trim(); gist = ''; G.on = true; G.err = '';
@@ -108,4 +117,4 @@ export async function start(onChange) {
 }
 addEventListener('online', () => sync());
 document.addEventListener('visibilitychange', () => { if (!G.on) return; if (document.hidden) { if (timer) sync(); } else if (Date.now() - G.at > 15000) sync(); });
-setInterval(() => { if (G.on && !document.hidden) sync(); }, 60000);
+setInterval(() => { if (G.on && !document.hidden && Date.now() - G.at > 50000) sync(); }, 60000);

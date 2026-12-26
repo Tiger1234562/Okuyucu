@@ -721,7 +721,10 @@ async function fetchBook(id, how = ls.get('ok.yol', 0)) { // how 1: doğrudan ol
 }
 if (!ART) P.serve(D.whole, (t, k) => toast(k < 0 ? `${t} gönderilemedi.` : k ? `${t} gönderildi.` : `${t} öbür cihazına gönderiliyor…`, null, null, k ? 5000 : 60000),
   () => APP ? document.hidden ? 15000 : 7000 : document.hidden || R.b && D.dev === 'telefon' ? 0 : 9000); // telefonda okurken pil harcamaz
-if (!ART) { D.onWrite(now => Y.kick(now ? 800 : 6000)); Y.start(setUI); }
+if (!ART) {
+  D.onWrite(now => Y.kick(now === true ? 800 : now === 'yer' ? D.dev === 'telefon' ? 60000 : 20000 : 6000)); // okurken seyrek, her sayfada değil; not, kitap kapatma ve ekran kapanması beklemez
+  Y.start(setUI);
+}
 $('bFolder').onclick = () => D.invoke('open_library').catch(er => toast(String(er)));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 let bk; $('bkMake').onclick = async () => {

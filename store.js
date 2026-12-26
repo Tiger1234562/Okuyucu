@@ -47,7 +47,7 @@ export const S = { books: new Map(), marks: new Map(), stats: new Map(), kisi: n
 export const dev = /iPhone|iPad|Android/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)) ? 'telefon' : 'bilgisayar';
 let changed = () => { }, wrote = () => { };
 export const onWrite = f => wrote = f; // eşitleme buradan haber alır
-export const note = { stat: r => { wrote(); if (S.cloud) { const { id, ...d } = r; S.cloud.doc('stats/' + id).set(d).catch(() => { }); } } };
+export const note = { stat: r => { wrote('yer'); if (S.cloud) { const { id, ...d } = r; S.cloud.doc('stats/' + id).set(d).catch(() => { }); } } };
 export const zipLib = () => zipLib.p ||= new Promise((ok, no) => { if (window.JSZip) return ok(window.JSZip); const e = document.createElement('script'); e.src = 'lib/jszip.min.js'; e.onload = () => ok(window.JSZip); e.onerror = () => { zipLib.p = null; no(new Error('Zip okuyucu yüklenemedi.')); }; document.head.append(e); });
 const gone = (() => { try { return JSON.parse(localStorage.getItem('ok.del') || '{}'); } catch { return {}; } })(); // silinen notlar, başka cihazdan geri gelmesin
 const keepGone = () => { const old = Date.now() - 180 * 864e5; for (const k in gone) if (gone[k] < old) delete gone[k]; try { localStorage.setItem('ok.del', JSON.stringify(gone)); } catch { } };
@@ -190,7 +190,7 @@ const later = {}; // künye (kapakla birlikte) her sayfada değil, duraklayınca
 const keep = (b, now) => { clearTimeout(later[b.id]); const go = () => { later[b.id] = 0; if (S.books.has(b.id)) local.put('meta', b.id, b).catch(() => { }); }; now ? go() : later[b.id] = setTimeout(go, 2500); };
 export function savePos(b, pos, now) {
   b.pos = { ...pos, ...(b.pos?.done && pos.done === undefined && { done: 1 }), at: Date.now(), dev };
-  try { localStorage.setItem('ok.p.' + b.id, JSON.stringify(b.pos)); } catch { } keep(b, now); wrote(now);
+  try { localStorage.setItem('ok.p.' + b.id, JSON.stringify(b.pos)); } catch { } keep(b, now); wrote(now || 'yer');
   if (!S.cloud || !b.synced) return;
   if (now) { clearTimeout(wait[b.id]); wait[b.id] = 0; sendPos(b); }
   else wait[b.id] ||= setTimeout(() => { wait[b.id] = 0; sendPos(b); }, 5000);
@@ -278,7 +278,9 @@ export async function restore(buf, say) {
     if (!old) { await local.put('body', id, JSON.parse(await b.async('text'))); const p = z.file(`file/${id}.pdf`); if (p) await local.put('file', id, await p.async('arraybuffer')); }
     const x = { ...m, ...old, id, pos }; S.books.set(id, x); await local.put('meta', id, x);
   }
-  const marks = {}; for (const m of JSON.parse(await z.file('notlar.json')?.async('text') || '[]')) marks[m.id] = { ...m, u: m.u || m.at || 1 };
-  await importDefter(JSON.parse(await z.file('defter.json')?.async('text') || '{}'));
+  const now = Date.now(), alive = (id, r) => { r.u ||= r.at || 1; if (gone[id] >= r.u) { delete gone[id]; r.u = now; } return r; }; // silinmiş not ve kişi yedekten bilerek geri isteniyor: şimdi yazılmış say, yoksa eşitleme yine siler
+  const marks = {}; for (const m of JSON.parse(await z.file('notlar.json')?.async('text') || '[]')) marks[m.id] = alive(m.id, { ...m });
+  const def = JSON.parse(await z.file('defter.json')?.async('text') || '{}'); for (const id in def.k) alive(id, def.k[id]);
+  await importDefter(def);
   await importState({ marks, stats: JSON.parse(await z.file('istatistik.json')?.async('text') || '{}') }); changed('kitaplar'); wrote(); return ms.length;
 }
